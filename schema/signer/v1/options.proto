@@ -1,0 +1,24 @@
+syntax = "proto3";
+
+package signer.v1;
+
+import "google/protobuf/descriptor.proto";
+
+// Role of a caller. On TCP it is taken from server.clients in config (by SPKI
+// pin of the mTLS client certificate), never from the certificate itself.
+// ROLE_ADMIN exists only on the admin unix socket (peer uid by SO_PEERCRED).
+enum Role {
+  ROLE_UNSPECIFIED = 0;
+  // dv-processing: derive addresses, sign transactions.
+  ROLE_PROCESSING = 1;
+  // Operator on the signer host via the admin socket: init/unlock/lock, backups, export.
+  ROLE_ADMIN = 2;
+  // Health and metrics only.
+  ROLE_MONITORING = 3;
+}
+
+extend google.protobuf.MethodOptions {
+  // Roles allowed to call the method. A method without this option is denied
+  // by the auth interceptor (fail closed), so a new RPC can not be exposed by accident.
+  repeated Role allowed_roles = 50001;
+}

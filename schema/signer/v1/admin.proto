@@ -1,0 +1,207 @@
+syntax = "proto3";
+
+package signer.v1;
+
+import "google/protobuf/timestamp.proto";
+import "signer/v1/common.proto";
+import "signer/v1/options.proto";
+
+// AdminService is for operators (admin CLI of the same binary).
+// Served only to the admin role, which exists only on the unix socket
+// server.admin_socket (peer uid checked by SO_PEERCRED), never on TCP.
+service AdminService {
+  // Create a new vault. Only allowed in VAULT_STATE_UNINITIALIZED.
+  rpc Init(InitRequest) returns (InitResponse) {
+    option (allowed_roles) = ROLE_ADMIN;
+  }
+
+  // Derive KEK from the master password and load it into memory.
+  rpc Unlock(UnlockRequest) returns (UnlockResponse) {
+    option (allowed_roles) = ROLE_ADMIN;
+  }
+
+  // Wipe KEK/DEK from memory.
+  rpc Lock(LockRequest) returns (LockResponse) {
+    option (allowed_roles) = ROLE_ADMIN;
+  }
+
+  // Re-wrap DEK with a new password. Stored seeds are not re-encrypted.
+  rpc ChangeMasterPassword(ChangeMasterPasswordRequest) returns (ChangeMasterPasswordResponse) {
+    option (allowed_roles) = ROLE_ADMIN;
+  }
+
+  // Consistent pebble checkpoint into storage.backup_dir (encrypted data only).
+  rpc Backup(BackupRequest) returns (BackupResponse) {
+    option (allowed_roles) = ROLE_ADMIN;
+  }
+
+  // Export the mnemonic (and BIP39 passphrase) of one key. The ONLY method that
+  // returns key material. Served on the admin unix socket only, never on TCP.
+  // Requires an unlocked vault AND the master password again (socket access
+  // alone is not enough). Rate limited, always written to the audit log;
+  // the mnemonic itself is never logged. The CLI prints it to a TTY only.
+  rpc ExportMnemonic(ExportMnemonicRequest) returns (ExportMnemonicResponse) {
+    option (allowed_roles) = ROLE_ADMIN;
+  }
+
+  // List keys metadata. Never returns key material.
+  rpc ListKeys(ListKeysRequest) returns (ListKeysResponse) {
+    option (allowed_roles) = ROLE_ADMIN;
+    option idempotency_level = NO_SIDE_EFFECTS;
+  }
+
+  // Set per-key limits. Can only be stricter than global policy caps.
+  rpc SetKeyLimits(SetKeyLimitsRequest) returns (SetKeyLimitsResponse) {
+    option (allowed_roles) = ROLE_ADMIN;
+  }
+
+  // Read the hash-chained audit log.
+  rpc ListAuditLog(ListAuditLogRequest) returns (ListAuditLogResponse) {
+    option (allowed_roles) = ROLE_ADMIN;
+    option idempotency_level = NO_SIDE_EFFECTS;
+  }
+}
+
+// ----- Vault -----
+
+// InitRequest creates the vault.
+message InitRequest {
+  bytes master_password = 1;
+  // Optional Shamir split of a recovery key that also wraps DEK.
+  // 0/0 disables recovery shares.
+  uint32 recovery_threshold = 2;
+  uint32 recovery_shares = 3;
+}
+
+// InitResponse returns recovery shares once; they are not stored anywhere.
+message InitResponse {
+  repeated bytes recovery_shares = 1;
+  // Identity key fingerprint to pin in clients (UI, processing).
+  string identity_fingerprint = 2;
+}
+
+// UnlockRequest carries the master password.
+message UnlockRequest {
+  bytes master_password = 1;
+}
+
+// UnlockResponse returns the new state.
+message UnlockResponse {
+  VaultState state = 1;
+  // Remaining attempts before cooldown, when unlock failed.
+  uint32 attempts_left = 2;
+}
+
+// LockRequest is empty.
+message LockRequest {}
+
+// LockResponse is empty.
+message LockResponse {}
+
+// ChangeMasterPasswordRequest re-wraps DEK.
+message ChangeMasterPasswordRequest {
+  bytes old_password = 1;
+  bytes new_password = 2;
+}
+
+// ChangeMasterPasswordResponse is empty.
+message ChangeMasterPasswordResponse {}
+
+// BackupRequest is empty.
+message BackupRequest {}
+
+// BackupResponse describes the created checkpoint.
+message BackupResponse {
+  string path = 1;
+  google.protobuf.Timestamp created_at = 2;
+}
+
+// ----- Keys -----
+
+// ExportMnemonicRequest selects the key and repeats the master password.
+message ExportMnemonicRequest {
+  string key_id = 1;
+  bytes master_password = 2;
+}
+
+// ExportMnemonicResponse carries key material: zero it after printing.
+message ExportMnemonicResponse {
+  // BIP39 mnemonic, space-separated words, as bytes (never a string).
+  bytes mnemonic = 1;
+  // BIP39 passphrase; empty when none.
+  bytes passphrase = 2;
+  string master_fingerprint = 3;
+}
+
+// ListKeysRequest pages through keys.
+message ListKeysRequest {
+  uint32 page_size = 1;
+  string page_token = 2;
+}
+
+// ListKeysResponse is a page of keys.
+message ListKeysResponse {
+  repeated KeyInfo keys = 1;
+  string next_page_token = 2;
+}
+
+// KeyInfo is key metadata.
+message KeyInfo {
+  string key_id = 1;
+  KeyOrigin origin = 2;
+  string master_fingerprint = 3;
+  google.protobuf.Timestamp created_at = 4;
+  // Last ExportMnemonic of this key; unset if never exported.
+  google.protobuf.Timestamp exported_at = 5;
+}
+
+// ----- Limits -----
+
+// SetKeyLimitsRequest replaces limits of a key.
+message SetKeyLimitsRequest {
+  string key_id = 1;
+  repeated AssetLimit limits = 2;
+}
+
+// AssetLimit limits withdrawals of one asset.
+message AssetLimit {
+  // Asset id, same keys as policy.external.max_per_tx (e.g. "btc", "usdt_tron").
+  string asset = 1;
+  // Decimal strings in asset units.
+  string max_per_tx = 2;
+  string max_per_day = 3;
+}
+
+// SetKeyLimitsResponse is empty.
+message SetKeyLimitsResponse {}
+
+// ----- Audit -----
+
+// ListAuditLogRequest reads audit entries starting from a sequence number.
+message ListAuditLogRequest {
+  uint64 from_seq = 1;
+  uint32 limit = 2;
+}
+
+// ListAuditLogResponse is a page of entries.
+message ListAuditLogResponse {
+  repeated AuditEntry entries = 1;
+}
+
+// AuditEntry is one hash-chained log record.
+message AuditEntry {
+  uint64 seq = 1;
+  google.protobuf.Timestamp time = 2;
+  // Client name from config.
+  string client = 3;
+  // Full RPC name, e.g. /signer.v1.SignerService/SignEVM.
+  string method = 4;
+  string key_id = 5;
+  string request_id = 6;
+  // "allowed", "denied:<rule>" or "error".
+  string decision = 7;
+  // Hash of the signed tx, when any.
+  string tx_hash = 8;
+  // sha256(prev_hash || canonical(entry without hash)).
+  bytes hash = 9;
+}

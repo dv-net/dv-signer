@@ -1,0 +1,17 @@
+version: v2
+
+modules:
+  - path: schema
+
+lint:
+  use:
+    - COMMENT_SERVICE
+    - COMMENT_RPC
+    - STANDARD
+  except:
+    - FIELD_NOT_REQUIRED
+  disallow_comment_ignores: true
+
+breaking:
+  use:
+    - FILE

@@ -1,0 +1,178 @@
+syntax = "proto3";
+
+package signer.v1;
+
+// Blockchain family. All EVM networks share keys and addresses; the concrete
+// network is selected by chain_id in SignEVMRequest.
+enum Chain {
+  CHAIN_UNSPECIFIED = 0;
+  CHAIN_BITCOIN = 1;
+  CHAIN_LITECOIN = 2;
+  CHAIN_BITCOIN_CASH = 3;
+  CHAIN_DOGECOIN = 4;
+  CHAIN_EVM = 5;
+  CHAIN_TRON = 6;
+  CHAIN_TON = 7;
+}
+
+// Address type for BTC-like chains. Determines derivation purpose (44'/49'/84'/86').
+// Must be ADDRESS_TYPE_UNSPECIFIED for chains with a single address type.
+enum AddressType {
+  ADDRESS_TYPE_UNSPECIFIED = 0;
+  // Legacy, BIP44.
+  ADDRESS_TYPE_P2PKH = 1;
+  // Nested segwit, BIP49.
+  ADDRESS_TYPE_P2SH_P2WPKH = 2;
+  // Native segwit, BIP84.
+  ADDRESS_TYPE_P2WPKH = 3;
+  // Taproot, BIP86.
+  ADDRESS_TYPE_P2TR = 4;
+}
+
+// Identifies a derived key of an owner. The derivation path itself is fixed
+// inside the signer; callers only pass (chain, address_type, sequence).
+message Derivation {
+  Chain chain = 1;
+  AddressType address_type = 2;
+  uint32 sequence = 3;
+}
+
+// Public part of an owner's account branch, from which processing derives
+// deposit addresses itself (address = derive(public_key, chain_code, sequence)),
+// so address issuance does not depend on the signer being unlocked or reachable.
+//
+// Only for chains with non-hardened derivation (BTC-like, EVM, Tron). There is
+// none for TON: its path is fully hardened, TON addresses come from DeriveAddresses.
+//
+// It is the change-level node (m/purpose'/coin'/0'/0), not the account node.
+// Note: this public key + any child private key reveals every key of the branch;
+// child private keys never leave the signer.
+message AccountPublicKey {
+  string key_id = 1;
+  Chain chain = 2;
+  AddressType address_type = 3;
+  // Derivation path of this node, e.g. "m/84'/0'/0'/0". Informational and signed.
+  string path = 4;
+  // Compressed secp256k1 public key of the node, 33 bytes.
+  bytes public_key = 5;
+  // BIP32 chain code of the node, 32 bytes.
+  bytes chain_code = 6;
+  // Ed25519 signature by the signer identity key over:
+  //
+  //   "dv-signer/account-public-key/v1" || 0x00
+  //   || u16be(len(key_id)) || key_id
+  //   || u32be(chain) || u32be(address_type)
+  //   || u16be(len(path)) || path
+  //   || public_key (33) || chain_code (32)
+  //
+  // Processing verifies it with the identity public key from its config (not
+  // from its database), so a database write can not redirect deposits.
+  bytes signature = 7;
+}
+
+// Where a key came from. Any key can be exported only via AdminService.ExportMnemonic.
+enum KeyOrigin {
+  KEY_ORIGIN_UNSPECIFIED = 0;
+  // Generated inside the signer; nobody has seen the mnemonic unless it was exported.
+  KEY_ORIGIN_GENERATED = 1;
+  // Imported from an encrypted blob (user-provided or browser-generated mnemonic).
+  KEY_ORIGIN_IMPORTED = 2;
+}
+
+// Why the transaction is signed. Used for audit and to choose a policy;
+// the signer still verifies the transaction itself and never trusts this blindly.
+enum SignPurpose {
+  SIGN_PURPOSE_UNSPECIFIED = 0;
+  // Deposit address -> owner's processing/hot address.
+  SIGN_PURPOSE_SWEEP = 1;
+  // Processing address -> deposit address (native coin for gas).
+  SIGN_PURPOSE_GAS_TOPUP = 2;
+  // Owner -> any external address. Requires an ApproveWithdrawal with the same
+  // request_id (TOTP checked by the signer); subject to limits.
+  SIGN_PURPOSE_WITHDRAWAL = 3;
+  // Tron: freeze/delegate resources.
+  SIGN_PURPOSE_RESOURCE_DELEGATE = 4;
+  // Tron: undelegate/reclaim resources.
+  SIGN_PURPOSE_RESOURCE_RECLAIM = 5;
+  // Refund of a token that is NOT in the token registry of a supported network
+  // (EVM/TRC-20 transfer, TRC-10 asset transfer). Any recipient; native coin and
+  // registered tokens are always rejected. Rate limited.
+  SIGN_PURPOSE_RESCUE = 6;
+  // Hot -> cold wallet without TOTP. Requires SignContext.cold_list.
+  SIGN_PURPOSE_COLD_TRANSFER = 7;
+  // Processing wallet -> any external address without TOTP. INSECURE by design
+  // (accepted risk): allowed only when the sender is the registered processing
+  // wallet of the key; global limits apply if configured.
+  SIGN_PURPOSE_PAYOUT = 8;
+}
+
+// Write-once binding of the owner's processing wallet for one network.
+// The signer uses it to tell processing wallets (payouts allowed) from hot ones.
+message ProcessingWalletBinding {
+  Chain chain = 1;
+  // EVM only: bindings are per network, the same sequence may be a hot wallet on another one.
+  uint64 evm_chain_id = 2;
+  uint32 sequence = 3;
+}
+
+// Caller claims that a transaction destination belongs to the same owner.
+// The signer re-derives the address and rejects the request on mismatch.
+message OwnedDestination {
+  Derivation derivation = 1;
+}
+
+// Common fields of every sign request.
+message SignContext {
+  string key_id = 1;
+  // Idempotency and audit: e.g. transfer id in processing.
+  // For an external withdrawal it must match an ApproveWithdrawal request_id.
+  string request_id = 2;
+  SignPurpose purpose = 3;
+  // Required when the destination is a cold wallet (hot -> cold without TOTP).
+  // The signer checks the signature, that version is the current one,
+  // active_from has passed and the destination parsed from the tx is listed.
+  ColdWalletList cold_list = 4;
+}
+
+// Owner's cold wallets of one chain, attested by the signer after a TOTP check
+// (AttestColdWallets). Stored only in processing; the signer keeps just the
+// current version per (key_id, chain), so an old list can not be replayed.
+message ColdWalletList {
+  string key_id = 1;
+  Chain chain = 2;
+  // Monotonic, set by the signer.
+  uint64 version = 3;
+  // Normalized by the signer (lowercase hex for EVM, canonical encoding for
+  // BTC-like/Tron/TON), sorted, unique.
+  repeated string addresses = 4;
+  // Unix seconds. now + policy.cold_list_delay at attestation time.
+  int64 active_from = 5;
+  // Ed25519 signature by the signer identity key over:
+  //
+  //   "dv-signer/cold-list/v1" || 0x00
+  //   || u16be(len(key_id)) || key_id
+  //   || u32be(chain) || u64be(version) || i64be(active_from)
+  //   || u32be(len(addresses))
+  //   || for each address: u16be(len(address)) || address
+  bytes signature = 6;
+}
+
+// Vault lifecycle state.
+enum VaultState {
+  VAULT_STATE_UNSPECIFIED = 0;
+  // No vault header yet: only AdminService.Init is allowed.
+  VAULT_STATE_UNINITIALIZED = 1;
+  // Initialized, KEK not in memory: sign/derive return FailedPrecondition.
+  VAULT_STATE_LOCKED = 2;
+  VAULT_STATE_UNLOCKED = 3;
+  // Too many failed unlock attempts.
+  VAULT_STATE_COOLDOWN = 4;
+}
+
+// Attached as connect error detail when a request is denied by policy
+// (code PermissionDenied). Final: processing must not retry.
+message PolicyViolation {
+  // Machine-readable rule id, e.g. "cold_list.stale_version", "withdrawal.not_approved".
+  string rule = 1;
+  string detail = 2;
+}

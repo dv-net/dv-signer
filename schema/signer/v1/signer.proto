@@ -1,0 +1,487 @@
+syntax = "proto3";
+
+package signer.v1;
+
+import "google/protobuf/timestamp.proto";
+import "signer/v1/common.proto";
+import "signer/v1/options.proto";
+
+// SignerService is called by dv-processing.
+//
+// No method of this service ever returns a mnemonic, seed or private key
+// (the only export is AdminService.ExportMnemonic on the admin socket).
+// Secrets in requests are `bytes`, never `string`, so the server can zero them.
+service SignerService {
+  // Vault state; processing uses it to pause signing work while locked.
+  rpc Status(StatusRequest) returns (StatusResponse) {
+    option (allowed_roles) = ROLE_PROCESSING;
+    option (allowed_roles) = ROLE_MONITORING;
+    option (allowed_roles) = ROLE_ADMIN;
+    option idempotency_level = NO_SIDE_EFFECTS;
+  }
+
+  // Import key for encrypting a mnemonic on the client side (HPKE, X25519).
+  // The key is signed by the signer identity key; the client must verify the
+  // signature against a pinned identity fingerprint, otherwise a compromised
+  // processing could substitute its own key.
+  rpc GetImportKey(GetImportKeyRequest) returns (GetImportKeyResponse) {
+    option (allowed_roles) = ROLE_PROCESSING;
+    option idempotency_level = NO_SIDE_EFFECTS;
+  }
+
+  // Create an owner key: generated inside the signer or imported from an encrypted blob.
+  // Requires an unlocked vault, otherwise FailedPrecondition.
+  rpc CreateKey(CreateKeyRequest) returns (CreateKeyResponse) {
+    option (allowed_roles) = ROLE_PROCESSING;
+  }
+
+  // Signed account public keys of a key, for address derivation in processing.
+  // Public data: served in any vault state, including locked.
+  rpc GetAccountPublicKeys(GetAccountPublicKeysRequest) returns (GetAccountPublicKeysResponse) {
+    option (allowed_roles) = ROLE_PROCESSING;
+    option idempotency_level = NO_SIDE_EFFECTS;
+  }
+
+  // Bind the processing wallet of a network that has no binding yet (e.g. a
+  // network enabled after the owner was created). Write-once: AlreadyExists
+  // if a binding for (key_id, chain, evm_chain_id) is present.
+  rpc RegisterProcessingWallet(RegisterProcessingWalletRequest) returns (RegisterProcessingWalletResponse) {
+    option (allowed_roles) = ROLE_PROCESSING;
+  }
+
+  // List processing wallet bindings of a key.
+  rpc ListProcessingWallets(ListProcessingWalletsRequest) returns (ListProcessingWalletsResponse) {
+    option (allowed_roles) = ROLE_PROCESSING;
+    option idempotency_level = NO_SIDE_EFFECTS;
+  }
+
+  // Derive addresses for (chain, address_type, sequence) from the seed.
+  // Requires an unlocked vault. Used for TON (no public derivation) and to
+  // verify addresses processing derived from AccountPublicKey.
+  rpc DeriveAddresses(DeriveAddressesRequest) returns (DeriveAddressesResponse) {
+    option (allowed_roles) = ROLE_PROCESSING;
+    option idempotency_level = NO_SIDE_EFFECTS;
+  }
+
+  // Verify a TOTP code and attest the owner's cold wallet list of one chain.
+  // Replaces the whole list (as processing does today), bumps its version.
+  // Requires an unlocked vault (TOTP secret is under DEK).
+  rpc AttestColdWallets(AttestColdWalletsRequest) returns (AttestColdWalletsResponse) {
+    option (allowed_roles) = ROLE_PROCESSING;
+  }
+
+  // Verify a TOTP code and approve one external withdrawal to any address.
+  // Called synchronously when processing creates the transfer; the later
+  // Sign* with the same request_id must match destination, asset and amount.
+  // Requires an unlocked vault.
+  rpc ApproveWithdrawal(ApproveWithdrawalRequest) returns (ApproveWithdrawalResponse) {
+    option (allowed_roles) = ROLE_PROCESSING;
+  }
+
+  // Sign a BTC/LTC/BCH/DOGE transaction given as PSBT.
+  rpc SignBitcoinLike(SignBitcoinLikeRequest) returns (SignBitcoinLikeResponse) {
+    option (allowed_roles) = ROLE_PROCESSING;
+  }
+
+  // Sign an EVM transaction (legacy or EIP-1559).
+  rpc SignEVM(SignEVMRequest) returns (SignEVMResponse) {
+    option (allowed_roles) = ROLE_PROCESSING;
+  }
+
+  // Sign a Tron transaction.
+  rpc SignTron(SignTronRequest) returns (SignTronResponse) {
+    option (allowed_roles) = ROLE_PROCESSING;
+  }
+
+  // Sign a TON wallet external message.
+  rpc SignTON(SignTONRequest) returns (SignTONResponse) {
+    option (allowed_roles) = ROLE_PROCESSING;
+  }
+
+  // Refund funds sent by mistake to an owner's EVM address on a network we do
+  // not support. Only for chain_id NOT in networks.evm_chain_ids: a typed or
+  // EIP-155 tx is valid only on its chain, so this path can never move funds
+  // on supported networks. The signer builds the tx itself from the fields.
+  // Rate limited per key and globally.
+  rpc SignRescueEVM(SignRescueEVMRequest) returns (SignRescueEVMResponse) {
+    option (allowed_roles) = ROLE_PROCESSING;
+  }
+}
+
+// ----- Status -----
+
+// StatusRequest is empty.
+message StatusRequest {}
+
+// StatusResponse describes the vault state.
+message StatusResponse {
+  VaultState state = 1;
+  string version = 2;
+  // Set when state is VAULT_STATE_COOLDOWN.
+  google.protobuf.Timestamp cooldown_until = 3;
+  // Supported EVM chain ids (networks.evm_chain_ids). Processing refuses to
+  // start if any of its EVM networks is missing here: SignRescueEVM is allowed
+  // for every chain id outside this list.
+  repeated uint64 evm_chain_ids = 4;
+}
+
+// ----- Import key -----
+
+// GetImportKeyRequest is empty.
+message GetImportKeyRequest {}
+
+// GetImportKeyResponse carries the current HPKE recipient key.
+//
+// HPKE (RFC 9180), mode base: DHKEM(X25519, HKDF-SHA256), HKDF-SHA256,
+// ChaCha20-Poly1305, info = "dv-signer/import/v1". The client seals an
+// ImportPayload with
+//
+//   aad = "dv-signer/import/v1" || 0x00
+//         || u16be(len(import_key_id)) || import_key_id
+//         || u16be(len(owner_ref)) || owner_ref
+//
+// The signer rebuilds the same AAD from ImportKey.import_key_id and
+// CreateKeyRequest.owner_ref, so a blob sealed for one owner can not be
+// imported for another.
+message GetImportKeyResponse {
+  // X25519 public key, raw 32 bytes.
+  bytes public_key = 1;
+  // Ed25519 signature by the identity key over:
+  //
+  //   "dv-signer/import-key/v1" || 0x00
+  //   || u16be(len(import_key_id)) || import_key_id
+  //   || public_key (32) || i64be(expires_at unix seconds)
+  //
+  // The client must verify it against its pinned identity key before sealing.
+  bytes signature = 2;
+  // Fingerprint of the identity key, for the client to compare with its pin.
+  string identity_fingerprint = 3;
+  // Import keys are rotated; blobs sealed to an expired key are rejected.
+  google.protobuf.Timestamp expires_at = 4;
+  // Identifies the import key; the client passes it back in ImportKey.
+  string import_key_id = 5;
+}
+
+// ----- Create key -----
+
+// CreateKeyRequest creates a key for a new owner.
+//
+// Errors:
+//   FailedPrecondition - vault locked, or the import key expired (fetch a new one);
+//   InvalidArgument    - import failed: the blob does not open, the payload or
+//                        mnemonic is invalid, or the mnemonic can not be used.
+//                        One code and one message for all import failures: the
+//                        response never tells whether a mnemonic is already in
+//                        use. The reason goes to the audit log only.
+message CreateKeyRequest {
+  // Repeated calls with the same value return the same response (safe retries).
+  string idempotency_key = 1;
+
+  // Owner identifier known to the client (e.g. the store external id).
+  // Bound into the import AAD and written to the audit log.
+  string owner_ref = 5;
+
+  // Processing wallets of the new owner (usually sequence 0 per network),
+  // stored write-once. See ProcessingWalletBinding.
+  repeated ProcessingWalletBinding processing_wallets = 4;
+
+  oneof source {
+    GenerateKey generate = 2;
+    ImportKey import_key = 3;
+  }
+}
+
+// GenerateKey asks the signer to generate a mnemonic internally. Nobody sees it;
+// the only way out is AdminService.ExportMnemonic on the signer host.
+message GenerateKey {
+  // 12 or 24; default 24.
+  uint32 word_count = 1;
+}
+
+// ImportKey carries a mnemonic sealed on the client side (see GetImportKeyResponse).
+message ImportKey {
+  // HPKE ciphertext of a serialized ImportPayload.
+  bytes sealed_blob = 1;
+  // HPKE encapsulated key, 32 bytes.
+  bytes encapsulated_key = 2;
+  // From GetImportKeyResponse.
+  string import_key_id = 4;
+
+  // The AAD is built by the signer, never taken from the client.
+  reserved 3;
+  reserved "aad";
+}
+
+// ImportPayload is the plaintext of ImportKey.sealed_blob.
+message ImportPayload {
+  // BIP39 English mnemonic; the client normalizes it to lowercase words
+  // separated by single spaces before sealing.
+  bytes mnemonic = 1;
+  // BIP39 passphrase; empty when none.
+  bytes passphrase = 2;
+}
+
+// CreateKeyResponse identifies the stored key.
+//
+// For an imported key the client can check that the signer stored exactly its
+// mnemonic: it computes master_fingerprint and the account public keys locally
+// and compares them with this response.
+message CreateKeyResponse {
+  string key_id = 1;
+  KeyOrigin origin = 2;
+  // BIP32 master key fingerprint (hex), lets the user compare with their wallet.
+  string master_fingerprint = 3;
+  // Signed public keys for every enabled (chain, address_type) that supports
+  // public derivation. Same as GetAccountPublicKeys.
+  repeated AccountPublicKey account_public_keys = 5;
+
+  // A mnemonic already in use is reported as a generic import failure, not as a flag.
+  reserved 4;
+  reserved "already_exists";
+}
+
+// ----- Account public keys -----
+
+// GetAccountPublicKeysRequest selects a key.
+message GetAccountPublicKeysRequest {
+  string key_id = 1;
+}
+
+// GetAccountPublicKeysResponse lists signed account public keys.
+message GetAccountPublicKeysResponse {
+  repeated AccountPublicKey account_public_keys = 1;
+  // Fingerprint of the identity key that signed them, for the client to compare with its pin.
+  string identity_fingerprint = 2;
+}
+
+// ----- Derive -----
+
+// DeriveAddressesRequest derives several addresses of one key.
+message DeriveAddressesRequest {
+  string key_id = 1;
+  // Up to server-side limit (e.g. 1000).
+  repeated Derivation derivations = 2;
+}
+
+// DeriveAddressesResponse returns addresses in request order.
+message DeriveAddressesResponse {
+  repeated DerivedAddress addresses = 1;
+}
+
+// DerivedAddress is one derived address with its public key.
+message DerivedAddress {
+  Derivation derivation = 1;
+  string address = 2;
+  // Compressed secp256k1 (33 bytes) or ed25519 (32 bytes).
+  bytes public_key = 3;
+}
+
+// ----- BTC-like -----
+
+// SignBitcoinLikeRequest carries an unsigned PSBT.
+//
+// PSBT must contain witness_utxo/non_witness_utxo for every input: amounts are
+// needed for sighash (segwit, BCH) and for fee/amount policy checks.
+message SignBitcoinLikeRequest {
+  SignContext ctx = 1;
+  Chain chain = 2;
+  bytes psbt = 3;
+  // Which key signs each input. The signer derives the key, checks that its
+  // script matches the input's prevout, and refuses otherwise.
+  repeated InputKey inputs = 4;
+  // Outputs that belong to the owner (change, sweep target).
+  // Everything else is treated as external.
+  repeated OwnedOutput owned_outputs = 5;
+}
+
+// InputKey maps a PSBT input to the key that spends it.
+message InputKey {
+  uint32 input_index = 1;
+  Derivation derivation = 2;
+}
+
+// OwnedOutput claims a PSBT output belongs to the owner.
+message OwnedOutput {
+  uint32 output_index = 1;
+  OwnedDestination destination = 2;
+}
+
+// SignBitcoinLikeResponse returns a finalized transaction.
+message SignBitcoinLikeResponse {
+  // Fully signed raw transaction, ready to broadcast.
+  bytes signed_tx = 1;
+  string txid = 2;
+}
+
+// ----- EVM -----
+
+// SignEVMRequest carries an unsigned EVM transaction.
+message SignEVMRequest {
+  SignContext ctx = 1;
+  // Must be in networks.evm_chain_ids and match the chain id inside the tx.
+  uint64 chain_id = 2;
+  // Sender key.
+  uint32 sequence = 3;
+  // types.Transaction.MarshalBinary() of the unsigned tx (EIP-2718 envelope).
+  // The signer decodes it, checks `to`, value and calldata selector itself.
+  bytes unsigned_tx = 4;
+  // Set when `to` (or the ERC-20 recipient in calldata) belongs to the owner.
+  OwnedDestination owned_destination = 5;
+}
+
+// SignEVMResponse returns the signed transaction.
+message SignEVMResponse {
+  // Signed tx, MarshalBinary() form.
+  bytes signed_tx = 1;
+  string tx_hash = 2;
+  string from = 3;
+}
+
+// ----- Processing wallets -----
+
+// RegisterProcessingWalletRequest adds one write-once binding.
+message RegisterProcessingWalletRequest {
+  string key_id = 1;
+  ProcessingWalletBinding binding = 2;
+}
+
+// RegisterProcessingWalletResponse is empty.
+message RegisterProcessingWalletResponse {}
+
+// ListProcessingWalletsRequest selects a key.
+message ListProcessingWalletsRequest {
+  string key_id = 1;
+}
+
+// ListProcessingWalletsResponse lists bindings.
+message ListProcessingWalletsResponse {
+  repeated ProcessingWalletBinding bindings = 1;
+}
+
+// ----- Cold wallets and withdrawals (TOTP checked by the signer) -----
+
+// AttestColdWalletsRequest replaces the cold wallet list of one chain.
+message AttestColdWalletsRequest {
+  string key_id = 1;
+  Chain chain = 2;
+  // Full new list; empty clears it.
+  repeated string addresses = 3;
+  // 6-digit TOTP code as ASCII bytes. Rate limited; a time step is never accepted twice.
+  bytes totp_code = 4;
+}
+
+// AttestColdWalletsResponse returns the list to store in processing.
+message AttestColdWalletsResponse {
+  ColdWalletList cold_list = 1;
+}
+
+// ApproveWithdrawalRequest describes one external withdrawal.
+message ApproveWithdrawalRequest {
+  string key_id = 1;
+  // Transfer id in processing; Sign* must use the same SignContext.request_id.
+  string request_id = 2;
+  Chain chain = 3;
+  // EVM only: target network.
+  uint64 evm_chain_id = 4;
+  // Sender derivation (hot wallet).
+  Derivation from = 5;
+  string destination = 6;
+  // Token contract (EVM/TRC-20) or jetton master (TON); empty for the native coin.
+  string token = 7;
+  // Amount in the smallest units, big-endian unsigned, at most 32 bytes.
+  bytes amount = 8;
+  bytes totp_code = 9;
+}
+
+// ApproveWithdrawalResponse tells how long the approval can be used for signing
+// (re-signing with the same parameters, e.g. fee bumps, is allowed until then).
+message ApproveWithdrawalResponse {
+  google.protobuf.Timestamp expires_at = 1;
+}
+
+// ----- EVM rescue -----
+
+// SignRescueEVMRequest describes a refund on an unsupported EVM network.
+// Nonce and fees come from that network's RPC (queried by the merchant UI in
+// the browser); the signer only builds and signs.
+message SignRescueEVMRequest {
+  SignContext ctx = 1;
+  // Must NOT be in networks.evm_chain_ids, must not be 0.
+  uint64 chain_id = 2;
+  // Sender key (EVM derivation of ctx.key_id).
+  uint32 sequence = 3;
+  uint64 nonce = 4;
+  uint64 gas = 5;
+
+  oneof fee {
+    Eip1559Fee eip1559 = 6;
+    // Legacy tx, always EIP-155 (chain id in the signature).
+    LegacyFee legacy = 7;
+  }
+
+  // Recipient of the funds, 20 bytes.
+  bytes recipient = 8;
+  // Amount in the smallest units (wei or token base units), big-endian
+  // unsigned integer, at most 32 bytes.
+  bytes amount = 9;
+  // ERC-20 contract, 20 bytes. Empty: native coin transfer.
+  // Set: transfer(recipient, amount) with value 0; calldata is built by the signer.
+  bytes token = 10;
+}
+
+// Eip1559Fee is the fee of a type-2 transaction. Values are big-endian wei, at most 32 bytes.
+message Eip1559Fee {
+  bytes max_fee_per_gas = 1;
+  bytes max_priority_fee_per_gas = 2;
+}
+
+// LegacyFee is the fee of a legacy EIP-155 transaction. Big-endian wei, at most 32 bytes.
+message LegacyFee {
+  bytes gas_price = 1;
+}
+
+// SignRescueEVMResponse returns the signed transaction for broadcast via eth_sendRawTransaction.
+message SignRescueEVMResponse {
+  // Signed tx, MarshalBinary() form.
+  bytes signed_tx = 1;
+  string tx_hash = 2;
+  string from = 3;
+}
+
+// ----- Tron -----
+
+// SignTronRequest carries Tron raw_data.
+message SignTronRequest {
+  SignContext ctx = 1;
+  uint32 sequence = 2;
+  // Serialized core.TransactionRaw. The signer decodes the contract, checks
+  // type/owner/recipient/amount and computes txid = sha256(raw_data) itself.
+  bytes raw_data = 3;
+  OwnedDestination owned_destination = 4;
+}
+
+// SignTronResponse returns the signed transaction.
+message SignTronResponse {
+  // Serialized core.Transaction with signature.
+  bytes signed_tx = 1;
+  string txid = 2;
+}
+
+// ----- TON -----
+
+// SignTONRequest carries an unsigned wallet message.
+message SignTONRequest {
+  SignContext ctx = 1;
+  uint32 sequence = 2;
+  // BoC of the unsigned wallet message body (wallet v4/v5: seqno, valid_until,
+  // internal messages). The signer parses it and checks destinations/amounts.
+  bytes unsigned_body_boc = 3;
+  OwnedDestination owned_destination = 4;
+}
+
+// SignTONResponse returns the external message.
+message SignTONResponse {
+  // BoC of the signed external message, ready to send.
+  bytes signed_message_boc = 1;
+  string message_hash = 2;
+}
