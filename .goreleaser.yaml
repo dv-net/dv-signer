@@ -35,10 +35,6 @@ nfpms:
     bindir: /usr/bin
     ids:
       - "dv-signer"
-    file_info:
-      owner: root
-      group: root
-      mode: 0755
     contents:
       - src: artifacts/dv-signer.service
         dst: /usr/lib/systemd/system/dv-signer.service
