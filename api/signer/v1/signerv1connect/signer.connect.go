@@ -46,12 +46,27 @@ const (
 	// SignerServiceRegisterProcessingWalletProcedure is the fully-qualified name of the SignerService's
 	// RegisterProcessingWallet RPC.
 	SignerServiceRegisterProcessingWalletProcedure = "/signer.v1.SignerService/RegisterProcessingWallet"
+	// SignerServiceMigrateOwnerProcedure is the fully-qualified name of the SignerService's
+	// MigrateOwner RPC.
+	SignerServiceMigrateOwnerProcedure = "/signer.v1.SignerService/MigrateOwner"
 	// SignerServiceListProcessingWalletsProcedure is the fully-qualified name of the SignerService's
 	// ListProcessingWallets RPC.
 	SignerServiceListProcessingWalletsProcedure = "/signer.v1.SignerService/ListProcessingWallets"
 	// SignerServiceDeriveAddressesProcedure is the fully-qualified name of the SignerService's
 	// DeriveAddresses RPC.
 	SignerServiceDeriveAddressesProcedure = "/signer.v1.SignerService/DeriveAddresses"
+	// SignerServiceEnrollTOTPProcedure is the fully-qualified name of the SignerService's EnrollTOTP
+	// RPC.
+	SignerServiceEnrollTOTPProcedure = "/signer.v1.SignerService/EnrollTOTP"
+	// SignerServiceConfirmTOTPProcedure is the fully-qualified name of the SignerService's ConfirmTOTP
+	// RPC.
+	SignerServiceConfirmTOTPProcedure = "/signer.v1.SignerService/ConfirmTOTP"
+	// SignerServiceGetTOTPStatusProcedure is the fully-qualified name of the SignerService's
+	// GetTOTPStatus RPC.
+	SignerServiceGetTOTPStatusProcedure = "/signer.v1.SignerService/GetTOTPStatus"
+	// SignerServiceVerifyTOTPProcedure is the fully-qualified name of the SignerService's VerifyTOTP
+	// RPC.
+	SignerServiceVerifyTOTPProcedure = "/signer.v1.SignerService/VerifyTOTP"
 	// SignerServiceAttestColdWalletsProcedure is the fully-qualified name of the SignerService's
 	// AttestColdWallets RPC.
 	SignerServiceAttestColdWalletsProcedure = "/signer.v1.SignerService/AttestColdWallets"
@@ -78,8 +93,7 @@ type SignerServiceClient interface {
 	Status(context.Context, *connect.Request[v1.StatusRequest]) (*connect.Response[v1.StatusResponse], error)
 	// Import key for encrypting a mnemonic on the client side (HPKE, X25519).
 	// The key is signed by the signer identity key; the client must verify the
-	// signature against a pinned identity fingerprint, otherwise a compromised
-	// processing could substitute its own key.
+	// signature against a pinned identity fingerprint.
 	GetImportKey(context.Context, *connect.Request[v1.GetImportKeyRequest]) (*connect.Response[v1.GetImportKeyResponse], error)
 	// Create an owner key: generated inside the signer or imported from an encrypted blob.
 	// Requires an unlocked vault, otherwise FailedPrecondition.
@@ -91,22 +105,57 @@ type SignerServiceClient interface {
 	// network enabled after the owner was created). Write-once: AlreadyExists
 	// if a binding for (key_id, chain, evm_chain_id) is present.
 	RegisterProcessingWallet(context.Context, *connect.Request[v1.RegisterProcessingWalletRequest]) (*connect.Response[v1.RegisterProcessingWalletResponse], error)
+	// Migrate an owner of dv-processing that predates the signer: the automatic
+	// path of AdminService.ImportOwner, called by processing at start. The
+	// mnemonic, passphrase and confirmed TOTP secret come sealed to the import
+	// key (MigrationPayload, domain "dv-signer/migrate/v1"); wallets and cold
+	// wallets in the clear. The mnemonic is kept byte for byte (no
+	// normalization), so the stored addresses stay valid; every given wallet is
+	// re-derived, any mismatch refuses the owner.
+	//
+	// It only ever creates a NEW key: an existing key never gets a TOTP secret
+	// or a cold list this way. The caller supplies the mnemonic, so it gains
+	// nothing it did not have: whoever knows it controls the funds anyway.
+	//
+	// Repeating the migration of an owner (by either path) with the same
+	// mnemonic returns the stored result with already_imported. Requires an
+	// unlocked vault. Errors: InvalidArgument - the blob does not open, the
+	// payload is invalid or an address does not derive; AlreadyExists - the
+	// owner was migrated with another mnemonic, or the mnemonic is stored as
+	// another key; FailedPrecondition - vault locked or the import key expired.
+	MigrateOwner(context.Context, *connect.Request[v1.MigrateOwnerRequest]) (*connect.Response[v1.MigrateOwnerResponse], error)
 	// List processing wallet bindings of a key.
 	ListProcessingWallets(context.Context, *connect.Request[v1.ListProcessingWalletsRequest]) (*connect.Response[v1.ListProcessingWalletsResponse], error)
 	// Derive addresses for (chain, address_type, sequence) from the seed.
 	// Requires an unlocked vault. Used for TON (no public derivation) and to
 	// verify addresses processing derived from AccountPublicKey.
 	DeriveAddresses(context.Context, *connect.Request[v1.DeriveAddressesRequest]) (*connect.Response[v1.DeriveAddressesResponse], error)
+	// Start TOTP enrollment of a key: the signer generates the secret and returns
+	// the otpauth:// URI (for a QR code). Allowed only while TOTP is not
+	// confirmed; calling again returns the same pending secret, so the QR code
+	// does not change when the page is reloaded. After confirmation only
+	// AdminService.ResetTOTP can restart it.
+	EnrollTOTP(context.Context, *connect.Request[v1.EnrollTOTPRequest]) (*connect.Response[v1.EnrollTOTPResponse], error)
+	// Confirm enrollment with the first valid code.
+	ConfirmTOTP(context.Context, *connect.Request[v1.ConfirmTOTPRequest]) (*connect.Response[v1.ConfirmTOTPResponse], error)
+	// TOTP state of a key: none, pending confirmation or confirmed.
+	GetTOTPStatus(context.Context, *connect.Request[v1.GetTOTPStatusRequest]) (*connect.Response[v1.GetTOTPStatusResponse], error)
+	// Check a TOTP code of a confirmed key for an action outside the signer
+	// (merchant settings, address book...). Wrong codes count towards the
+	// lockout, but a valid code is not consumed: the merchant checks a code and
+	// then passes the same code on (e.g. to a withdrawal). It authorizes nothing
+	// in the signer: approvals and cold lists take the code themselves.
+	VerifyTOTP(context.Context, *connect.Request[v1.VerifyTOTPRequest]) (*connect.Response[v1.VerifyTOTPResponse], error)
 	// Verify a TOTP code and attest the owner's cold wallet list of one chain.
 	// Replaces the whole list (as processing does today), bumps its version.
 	// Requires an unlocked vault (TOTP secret is under DEK).
 	AttestColdWallets(context.Context, *connect.Request[v1.AttestColdWalletsRequest]) (*connect.Response[v1.AttestColdWalletsResponse], error)
-	// Verify a TOTP code and approve one external withdrawal to any address.
+	// Verify a TOTP code and approve one external withdrawal.
 	// Called synchronously when processing creates the transfer; the later
 	// Sign* with the same request_id must match destination, asset and amount.
 	// Requires an unlocked vault.
 	ApproveWithdrawal(context.Context, *connect.Request[v1.ApproveWithdrawalRequest]) (*connect.Response[v1.ApproveWithdrawalResponse], error)
-	// Sign a BTC/LTC/BCH/DOGE transaction given as PSBT.
+	// Sign a BTC/LTC/BCH/DOGE transaction; the signer builds it from the fields.
 	SignBitcoinLike(context.Context, *connect.Request[v1.SignBitcoinLikeRequest]) (*connect.Response[v1.SignBitcoinLikeResponse], error)
 	// Sign an EVM transaction (legacy or EIP-1559).
 	SignEVM(context.Context, *connect.Request[v1.SignEVMRequest]) (*connect.Response[v1.SignEVMResponse], error)
@@ -166,6 +215,12 @@ func NewSignerServiceClient(httpClient connect.HTTPClient, baseURL string, opts 
 			connect.WithSchema(signerServiceMethods.ByName("RegisterProcessingWallet")),
 			connect.WithClientOptions(opts...),
 		),
+		migrateOwner: connect.NewClient[v1.MigrateOwnerRequest, v1.MigrateOwnerResponse](
+			httpClient,
+			baseURL+SignerServiceMigrateOwnerProcedure,
+			connect.WithSchema(signerServiceMethods.ByName("MigrateOwner")),
+			connect.WithClientOptions(opts...),
+		),
 		listProcessingWallets: connect.NewClient[v1.ListProcessingWalletsRequest, v1.ListProcessingWalletsResponse](
 			httpClient,
 			baseURL+SignerServiceListProcessingWalletsProcedure,
@@ -178,6 +233,31 @@ func NewSignerServiceClient(httpClient connect.HTTPClient, baseURL string, opts 
 			baseURL+SignerServiceDeriveAddressesProcedure,
 			connect.WithSchema(signerServiceMethods.ByName("DeriveAddresses")),
 			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+			connect.WithClientOptions(opts...),
+		),
+		enrollTOTP: connect.NewClient[v1.EnrollTOTPRequest, v1.EnrollTOTPResponse](
+			httpClient,
+			baseURL+SignerServiceEnrollTOTPProcedure,
+			connect.WithSchema(signerServiceMethods.ByName("EnrollTOTP")),
+			connect.WithClientOptions(opts...),
+		),
+		confirmTOTP: connect.NewClient[v1.ConfirmTOTPRequest, v1.ConfirmTOTPResponse](
+			httpClient,
+			baseURL+SignerServiceConfirmTOTPProcedure,
+			connect.WithSchema(signerServiceMethods.ByName("ConfirmTOTP")),
+			connect.WithClientOptions(opts...),
+		),
+		getTOTPStatus: connect.NewClient[v1.GetTOTPStatusRequest, v1.GetTOTPStatusResponse](
+			httpClient,
+			baseURL+SignerServiceGetTOTPStatusProcedure,
+			connect.WithSchema(signerServiceMethods.ByName("GetTOTPStatus")),
+			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+			connect.WithClientOptions(opts...),
+		),
+		verifyTOTP: connect.NewClient[v1.VerifyTOTPRequest, v1.VerifyTOTPResponse](
+			httpClient,
+			baseURL+SignerServiceVerifyTOTPProcedure,
+			connect.WithSchema(signerServiceMethods.ByName("VerifyTOTP")),
 			connect.WithClientOptions(opts...),
 		),
 		attestColdWallets: connect.NewClient[v1.AttestColdWalletsRequest, v1.AttestColdWalletsResponse](
@@ -232,8 +312,13 @@ type signerServiceClient struct {
 	createKey                *connect.Client[v1.CreateKeyRequest, v1.CreateKeyResponse]
 	getAccountPublicKeys     *connect.Client[v1.GetAccountPublicKeysRequest, v1.GetAccountPublicKeysResponse]
 	registerProcessingWallet *connect.Client[v1.RegisterProcessingWalletRequest, v1.RegisterProcessingWalletResponse]
+	migrateOwner             *connect.Client[v1.MigrateOwnerRequest, v1.MigrateOwnerResponse]
 	listProcessingWallets    *connect.Client[v1.ListProcessingWalletsRequest, v1.ListProcessingWalletsResponse]
 	deriveAddresses          *connect.Client[v1.DeriveAddressesRequest, v1.DeriveAddressesResponse]
+	enrollTOTP               *connect.Client[v1.EnrollTOTPRequest, v1.EnrollTOTPResponse]
+	confirmTOTP              *connect.Client[v1.ConfirmTOTPRequest, v1.ConfirmTOTPResponse]
+	getTOTPStatus            *connect.Client[v1.GetTOTPStatusRequest, v1.GetTOTPStatusResponse]
+	verifyTOTP               *connect.Client[v1.VerifyTOTPRequest, v1.VerifyTOTPResponse]
 	attestColdWallets        *connect.Client[v1.AttestColdWalletsRequest, v1.AttestColdWalletsResponse]
 	approveWithdrawal        *connect.Client[v1.ApproveWithdrawalRequest, v1.ApproveWithdrawalResponse]
 	signBitcoinLike          *connect.Client[v1.SignBitcoinLikeRequest, v1.SignBitcoinLikeResponse]
@@ -268,6 +353,11 @@ func (c *signerServiceClient) RegisterProcessingWallet(ctx context.Context, req 
 	return c.registerProcessingWallet.CallUnary(ctx, req)
 }
 
+// MigrateOwner calls signer.v1.SignerService.MigrateOwner.
+func (c *signerServiceClient) MigrateOwner(ctx context.Context, req *connect.Request[v1.MigrateOwnerRequest]) (*connect.Response[v1.MigrateOwnerResponse], error) {
+	return c.migrateOwner.CallUnary(ctx, req)
+}
+
 // ListProcessingWallets calls signer.v1.SignerService.ListProcessingWallets.
 func (c *signerServiceClient) ListProcessingWallets(ctx context.Context, req *connect.Request[v1.ListProcessingWalletsRequest]) (*connect.Response[v1.ListProcessingWalletsResponse], error) {
 	return c.listProcessingWallets.CallUnary(ctx, req)
@@ -276,6 +366,26 @@ func (c *signerServiceClient) ListProcessingWallets(ctx context.Context, req *co
 // DeriveAddresses calls signer.v1.SignerService.DeriveAddresses.
 func (c *signerServiceClient) DeriveAddresses(ctx context.Context, req *connect.Request[v1.DeriveAddressesRequest]) (*connect.Response[v1.DeriveAddressesResponse], error) {
 	return c.deriveAddresses.CallUnary(ctx, req)
+}
+
+// EnrollTOTP calls signer.v1.SignerService.EnrollTOTP.
+func (c *signerServiceClient) EnrollTOTP(ctx context.Context, req *connect.Request[v1.EnrollTOTPRequest]) (*connect.Response[v1.EnrollTOTPResponse], error) {
+	return c.enrollTOTP.CallUnary(ctx, req)
+}
+
+// ConfirmTOTP calls signer.v1.SignerService.ConfirmTOTP.
+func (c *signerServiceClient) ConfirmTOTP(ctx context.Context, req *connect.Request[v1.ConfirmTOTPRequest]) (*connect.Response[v1.ConfirmTOTPResponse], error) {
+	return c.confirmTOTP.CallUnary(ctx, req)
+}
+
+// GetTOTPStatus calls signer.v1.SignerService.GetTOTPStatus.
+func (c *signerServiceClient) GetTOTPStatus(ctx context.Context, req *connect.Request[v1.GetTOTPStatusRequest]) (*connect.Response[v1.GetTOTPStatusResponse], error) {
+	return c.getTOTPStatus.CallUnary(ctx, req)
+}
+
+// VerifyTOTP calls signer.v1.SignerService.VerifyTOTP.
+func (c *signerServiceClient) VerifyTOTP(ctx context.Context, req *connect.Request[v1.VerifyTOTPRequest]) (*connect.Response[v1.VerifyTOTPResponse], error) {
+	return c.verifyTOTP.CallUnary(ctx, req)
 }
 
 // AttestColdWallets calls signer.v1.SignerService.AttestColdWallets.
@@ -319,8 +429,7 @@ type SignerServiceHandler interface {
 	Status(context.Context, *connect.Request[v1.StatusRequest]) (*connect.Response[v1.StatusResponse], error)
 	// Import key for encrypting a mnemonic on the client side (HPKE, X25519).
 	// The key is signed by the signer identity key; the client must verify the
-	// signature against a pinned identity fingerprint, otherwise a compromised
-	// processing could substitute its own key.
+	// signature against a pinned identity fingerprint.
 	GetImportKey(context.Context, *connect.Request[v1.GetImportKeyRequest]) (*connect.Response[v1.GetImportKeyResponse], error)
 	// Create an owner key: generated inside the signer or imported from an encrypted blob.
 	// Requires an unlocked vault, otherwise FailedPrecondition.
@@ -332,22 +441,57 @@ type SignerServiceHandler interface {
 	// network enabled after the owner was created). Write-once: AlreadyExists
 	// if a binding for (key_id, chain, evm_chain_id) is present.
 	RegisterProcessingWallet(context.Context, *connect.Request[v1.RegisterProcessingWalletRequest]) (*connect.Response[v1.RegisterProcessingWalletResponse], error)
+	// Migrate an owner of dv-processing that predates the signer: the automatic
+	// path of AdminService.ImportOwner, called by processing at start. The
+	// mnemonic, passphrase and confirmed TOTP secret come sealed to the import
+	// key (MigrationPayload, domain "dv-signer/migrate/v1"); wallets and cold
+	// wallets in the clear. The mnemonic is kept byte for byte (no
+	// normalization), so the stored addresses stay valid; every given wallet is
+	// re-derived, any mismatch refuses the owner.
+	//
+	// It only ever creates a NEW key: an existing key never gets a TOTP secret
+	// or a cold list this way. The caller supplies the mnemonic, so it gains
+	// nothing it did not have: whoever knows it controls the funds anyway.
+	//
+	// Repeating the migration of an owner (by either path) with the same
+	// mnemonic returns the stored result with already_imported. Requires an
+	// unlocked vault. Errors: InvalidArgument - the blob does not open, the
+	// payload is invalid or an address does not derive; AlreadyExists - the
+	// owner was migrated with another mnemonic, or the mnemonic is stored as
+	// another key; FailedPrecondition - vault locked or the import key expired.
+	MigrateOwner(context.Context, *connect.Request[v1.MigrateOwnerRequest]) (*connect.Response[v1.MigrateOwnerResponse], error)
 	// List processing wallet bindings of a key.
 	ListProcessingWallets(context.Context, *connect.Request[v1.ListProcessingWalletsRequest]) (*connect.Response[v1.ListProcessingWalletsResponse], error)
 	// Derive addresses for (chain, address_type, sequence) from the seed.
 	// Requires an unlocked vault. Used for TON (no public derivation) and to
 	// verify addresses processing derived from AccountPublicKey.
 	DeriveAddresses(context.Context, *connect.Request[v1.DeriveAddressesRequest]) (*connect.Response[v1.DeriveAddressesResponse], error)
+	// Start TOTP enrollment of a key: the signer generates the secret and returns
+	// the otpauth:// URI (for a QR code). Allowed only while TOTP is not
+	// confirmed; calling again returns the same pending secret, so the QR code
+	// does not change when the page is reloaded. After confirmation only
+	// AdminService.ResetTOTP can restart it.
+	EnrollTOTP(context.Context, *connect.Request[v1.EnrollTOTPRequest]) (*connect.Response[v1.EnrollTOTPResponse], error)
+	// Confirm enrollment with the first valid code.
+	ConfirmTOTP(context.Context, *connect.Request[v1.ConfirmTOTPRequest]) (*connect.Response[v1.ConfirmTOTPResponse], error)
+	// TOTP state of a key: none, pending confirmation or confirmed.
+	GetTOTPStatus(context.Context, *connect.Request[v1.GetTOTPStatusRequest]) (*connect.Response[v1.GetTOTPStatusResponse], error)
+	// Check a TOTP code of a confirmed key for an action outside the signer
+	// (merchant settings, address book...). Wrong codes count towards the
+	// lockout, but a valid code is not consumed: the merchant checks a code and
+	// then passes the same code on (e.g. to a withdrawal). It authorizes nothing
+	// in the signer: approvals and cold lists take the code themselves.
+	VerifyTOTP(context.Context, *connect.Request[v1.VerifyTOTPRequest]) (*connect.Response[v1.VerifyTOTPResponse], error)
 	// Verify a TOTP code and attest the owner's cold wallet list of one chain.
 	// Replaces the whole list (as processing does today), bumps its version.
 	// Requires an unlocked vault (TOTP secret is under DEK).
 	AttestColdWallets(context.Context, *connect.Request[v1.AttestColdWalletsRequest]) (*connect.Response[v1.AttestColdWalletsResponse], error)
-	// Verify a TOTP code and approve one external withdrawal to any address.
+	// Verify a TOTP code and approve one external withdrawal.
 	// Called synchronously when processing creates the transfer; the later
 	// Sign* with the same request_id must match destination, asset and amount.
 	// Requires an unlocked vault.
 	ApproveWithdrawal(context.Context, *connect.Request[v1.ApproveWithdrawalRequest]) (*connect.Response[v1.ApproveWithdrawalResponse], error)
-	// Sign a BTC/LTC/BCH/DOGE transaction given as PSBT.
+	// Sign a BTC/LTC/BCH/DOGE transaction; the signer builds it from the fields.
 	SignBitcoinLike(context.Context, *connect.Request[v1.SignBitcoinLikeRequest]) (*connect.Response[v1.SignBitcoinLikeResponse], error)
 	// Sign an EVM transaction (legacy or EIP-1559).
 	SignEVM(context.Context, *connect.Request[v1.SignEVMRequest]) (*connect.Response[v1.SignEVMResponse], error)
@@ -403,6 +547,12 @@ func NewSignerServiceHandler(svc SignerServiceHandler, opts ...connect.HandlerOp
 		connect.WithSchema(signerServiceMethods.ByName("RegisterProcessingWallet")),
 		connect.WithHandlerOptions(opts...),
 	)
+	signerServiceMigrateOwnerHandler := connect.NewUnaryHandler(
+		SignerServiceMigrateOwnerProcedure,
+		svc.MigrateOwner,
+		connect.WithSchema(signerServiceMethods.ByName("MigrateOwner")),
+		connect.WithHandlerOptions(opts...),
+	)
 	signerServiceListProcessingWalletsHandler := connect.NewUnaryHandler(
 		SignerServiceListProcessingWalletsProcedure,
 		svc.ListProcessingWallets,
@@ -415,6 +565,31 @@ func NewSignerServiceHandler(svc SignerServiceHandler, opts ...connect.HandlerOp
 		svc.DeriveAddresses,
 		connect.WithSchema(signerServiceMethods.ByName("DeriveAddresses")),
 		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+		connect.WithHandlerOptions(opts...),
+	)
+	signerServiceEnrollTOTPHandler := connect.NewUnaryHandler(
+		SignerServiceEnrollTOTPProcedure,
+		svc.EnrollTOTP,
+		connect.WithSchema(signerServiceMethods.ByName("EnrollTOTP")),
+		connect.WithHandlerOptions(opts...),
+	)
+	signerServiceConfirmTOTPHandler := connect.NewUnaryHandler(
+		SignerServiceConfirmTOTPProcedure,
+		svc.ConfirmTOTP,
+		connect.WithSchema(signerServiceMethods.ByName("ConfirmTOTP")),
+		connect.WithHandlerOptions(opts...),
+	)
+	signerServiceGetTOTPStatusHandler := connect.NewUnaryHandler(
+		SignerServiceGetTOTPStatusProcedure,
+		svc.GetTOTPStatus,
+		connect.WithSchema(signerServiceMethods.ByName("GetTOTPStatus")),
+		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+		connect.WithHandlerOptions(opts...),
+	)
+	signerServiceVerifyTOTPHandler := connect.NewUnaryHandler(
+		SignerServiceVerifyTOTPProcedure,
+		svc.VerifyTOTP,
+		connect.WithSchema(signerServiceMethods.ByName("VerifyTOTP")),
 		connect.WithHandlerOptions(opts...),
 	)
 	signerServiceAttestColdWalletsHandler := connect.NewUnaryHandler(
@@ -471,10 +646,20 @@ func NewSignerServiceHandler(svc SignerServiceHandler, opts ...connect.HandlerOp
 			signerServiceGetAccountPublicKeysHandler.ServeHTTP(w, r)
 		case SignerServiceRegisterProcessingWalletProcedure:
 			signerServiceRegisterProcessingWalletHandler.ServeHTTP(w, r)
+		case SignerServiceMigrateOwnerProcedure:
+			signerServiceMigrateOwnerHandler.ServeHTTP(w, r)
 		case SignerServiceListProcessingWalletsProcedure:
 			signerServiceListProcessingWalletsHandler.ServeHTTP(w, r)
 		case SignerServiceDeriveAddressesProcedure:
 			signerServiceDeriveAddressesHandler.ServeHTTP(w, r)
+		case SignerServiceEnrollTOTPProcedure:
+			signerServiceEnrollTOTPHandler.ServeHTTP(w, r)
+		case SignerServiceConfirmTOTPProcedure:
+			signerServiceConfirmTOTPHandler.ServeHTTP(w, r)
+		case SignerServiceGetTOTPStatusProcedure:
+			signerServiceGetTOTPStatusHandler.ServeHTTP(w, r)
+		case SignerServiceVerifyTOTPProcedure:
+			signerServiceVerifyTOTPHandler.ServeHTTP(w, r)
 		case SignerServiceAttestColdWalletsProcedure:
 			signerServiceAttestColdWalletsHandler.ServeHTTP(w, r)
 		case SignerServiceApproveWithdrawalProcedure:
@@ -518,12 +703,32 @@ func (UnimplementedSignerServiceHandler) RegisterProcessingWallet(context.Contex
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("signer.v1.SignerService.RegisterProcessingWallet is not implemented"))
 }
 
+func (UnimplementedSignerServiceHandler) MigrateOwner(context.Context, *connect.Request[v1.MigrateOwnerRequest]) (*connect.Response[v1.MigrateOwnerResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("signer.v1.SignerService.MigrateOwner is not implemented"))
+}
+
 func (UnimplementedSignerServiceHandler) ListProcessingWallets(context.Context, *connect.Request[v1.ListProcessingWalletsRequest]) (*connect.Response[v1.ListProcessingWalletsResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("signer.v1.SignerService.ListProcessingWallets is not implemented"))
 }
 
 func (UnimplementedSignerServiceHandler) DeriveAddresses(context.Context, *connect.Request[v1.DeriveAddressesRequest]) (*connect.Response[v1.DeriveAddressesResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("signer.v1.SignerService.DeriveAddresses is not implemented"))
+}
+
+func (UnimplementedSignerServiceHandler) EnrollTOTP(context.Context, *connect.Request[v1.EnrollTOTPRequest]) (*connect.Response[v1.EnrollTOTPResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("signer.v1.SignerService.EnrollTOTP is not implemented"))
+}
+
+func (UnimplementedSignerServiceHandler) ConfirmTOTP(context.Context, *connect.Request[v1.ConfirmTOTPRequest]) (*connect.Response[v1.ConfirmTOTPResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("signer.v1.SignerService.ConfirmTOTP is not implemented"))
+}
+
+func (UnimplementedSignerServiceHandler) GetTOTPStatus(context.Context, *connect.Request[v1.GetTOTPStatusRequest]) (*connect.Response[v1.GetTOTPStatusResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("signer.v1.SignerService.GetTOTPStatus is not implemented"))
+}
+
+func (UnimplementedSignerServiceHandler) VerifyTOTP(context.Context, *connect.Request[v1.VerifyTOTPRequest]) (*connect.Response[v1.VerifyTOTPResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("signer.v1.SignerService.VerifyTOTP is not implemented"))
 }
 
 func (UnimplementedSignerServiceHandler) AttestColdWallets(context.Context, *connect.Request[v1.AttestColdWalletsRequest]) (*connect.Response[v1.AttestColdWalletsResponse], error) {

@@ -8,10 +8,16 @@ VERSION     ?= $(strip $(shell git describe --tags --always --dirty 2>/dev/null 
 COMMIT_HASH ?= $(strip $(shell git rev-parse --short HEAD 2>/dev/null || echo unknown))
 BUILD_DATE  ?= $(shell date -u +%Y-%m-%dT%H:%M:%SZ)
 
+BUILD_PKG := github.com/dv-net/dv-signer/internal/build
+# RELEASE=true for builds that go into packages: they refuse to start when the
+# binary, config or TLS files are writable by the signer user.
+RELEASE   ?= false
+
 LDFLAGS := -s -w \
-	-X main.version=$(VERSION) \
-	-X main.commitHash=$(COMMIT_HASH) \
-	-X main.buildDate=$(BUILD_DATE) \
+	-X $(BUILD_PKG).Version=$(VERSION) \
+	-X $(BUILD_PKG).CommitHash=$(COMMIT_HASH) \
+	-X $(BUILD_PKG).BuildDate=$(BUILD_DATE) \
+	-X $(BUILD_PKG).Release=$(RELEASE) \
 	$(GO_LDFLAGS)
 
 # -trimpath: no local paths in the binary; CGO off: static binary, smaller attack surface.
@@ -36,7 +42,7 @@ build: ## Build binary into bin/
 	$(GO_BUILD) -o $(BIN_DIR)/$(appName) ./cmd/app
 
 .PHONY: build-linux
-build-linux: ## Build linux/amd64 binary
+build-linux: ## Build linux/amd64 binary (packages: make build-linux RELEASE=true)
 	GOOS=linux GOARCH=amd64 $(GO_BUILD) -o $(BIN_DIR)/$(appName)-linux-amd64 ./cmd/app
 
 .PHONY: genenvs

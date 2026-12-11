@@ -4,13 +4,18 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
+
+	"github.com/dv-net/mx/logger"
+
+	"github.com/dv-net/dv-signer/internal/audit/audittest"
 )
 
 func openTest(t *testing.T) (*DB, string) {
 	t.Helper()
 	dir := filepath.Join(t.TempDir(), "db")
-	db, err := Open(dir, 8)
+	db, err := Open(dir, 8, logger.ForTests(t))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -87,14 +92,14 @@ func TestOpenRejectsBroadMode(t *testing.T) {
 	if err := os.Chmod(dir, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := Open(dir, 8); err == nil {
+	if _, err := Open(dir, 8, logger.ForTests(t)); err == nil {
 		t.Fatal("expected error for mode 0755")
 	}
 }
 
 func TestSecondOpenFails(t *testing.T) {
 	_, dir := openTest(t)
-	if db2, err := Open(dir, 8); err == nil {
+	if db2, err := Open(dir, 8, logger.ForTests(t)); err == nil {
 		_ = db2.Close()
 		t.Fatal("second open of a locked database must fail")
 	}
@@ -110,7 +115,7 @@ func TestCheckpoint(t *testing.T) {
 	if err := db.Checkpoint(cp); err != nil {
 		t.Fatal(err)
 	}
-	copyDB, err := Open(cp, 8)
+	copyDB, err := Open(cp, 8, logger.ForTests(t))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -127,5 +132,23 @@ func TestPrefixUpperBound(t *testing.T) {
 	}
 	if got := prefixUpperBound([]byte{0xff, 0xff}); got != nil {
 		t.Errorf("got %v, want nil", got)
+	}
+}
+
+func TestPebbleLogsGoToLogger(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "db")
+	log, buf := audittest.CaptureLogger()
+	db, err := Open(dir, 8, log)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = db.Close() }()
+
+	out := string(buf.Bytes())
+	if !strings.Contains(out, `"component":"pebble"`) || !strings.Contains(out, "WALs") {
+		t.Fatalf("no pebble messages in the log: %s", out)
+	}
+	if !strings.Contains(out, `"level":"debug"`) || strings.Contains(out, `"level":"info"`) {
+		t.Fatalf("pebble info messages must be debug: %s", out)
 	}
 }

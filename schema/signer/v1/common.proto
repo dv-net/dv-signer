@@ -77,33 +77,38 @@ enum KeyOrigin {
   KEY_ORIGIN_GENERATED = 1;
   // Imported from an encrypted blob (user-provided or browser-generated mnemonic).
   KEY_ORIGIN_IMPORTED = 2;
+  // Migrated from dv-processing (AdminService.ImportOwner): the mnemonic has
+  // existed outside the signer, in the processing database.
+  KEY_ORIGIN_MIGRATED = 3;
 }
 
 // Why the transaction is signed. Used for audit and to choose a policy;
 // the signer still verifies the transaction itself and never trusts this blindly.
 enum SignPurpose {
   SIGN_PURPOSE_UNSPECIFIED = 0;
-  // Deposit address -> owner's processing/hot address.
+  // Deposit (hot) address -> owner's processing wallet. Requires
+  // SignContext.cold_list or an ApproveWithdrawal.
   SIGN_PURPOSE_SWEEP = 1;
   // Processing address -> deposit address (native coin for gas).
   SIGN_PURPOSE_GAS_TOPUP = 2;
   // Owner -> any external address. Requires an ApproveWithdrawal with the same
-  // request_id (TOTP checked by the signer); subject to limits.
+  // request_id (TOTP checked by the signer).
   SIGN_PURPOSE_WITHDRAWAL = 3;
   // Tron: freeze/delegate resources.
   SIGN_PURPOSE_RESOURCE_DELEGATE = 4;
   // Tron: undelegate/reclaim resources.
   SIGN_PURPOSE_RESOURCE_RECLAIM = 5;
-  // Refund of a token that is NOT in the token registry of a supported network
-  // (EVM/TRC-20 transfer, TRC-10 asset transfer). Any recipient; native coin and
-  // registered tokens are always rejected. Rate limited.
+  // Reserved, not supported.
   SIGN_PURPOSE_RESCUE = 6;
-  // Hot -> cold wallet without TOTP. Requires SignContext.cold_list.
+  // Hot -> cold wallet. Requires SignContext.cold_list.
   SIGN_PURPOSE_COLD_TRANSFER = 7;
-  // Processing wallet -> any external address without TOTP. INSECURE by design
-  // (accepted risk): allowed only when the sender is the registered processing
-  // wallet of the key; global limits apply if configured.
+  // Payout from the registered processing wallet of the key. Without TOTP only
+  // when policy.external.processing_payout is set, otherwise needs an ApproveWithdrawal.
   SIGN_PURPOSE_PAYOUT = 8;
+  // Hot -> the sender of a deposit to it. BTC-like requires
+  // SignBitcoinLikeRequest.refund_source. EVM, Tron: rate limited, a busy slot
+  // is ResourceExhausted (retry later).
+  SIGN_PURPOSE_REFUND = 9;
 }
 
 // Write-once binding of the owner's processing wallet for one network.
@@ -128,7 +133,7 @@ message SignContext {
   // For an external withdrawal it must match an ApproveWithdrawal request_id.
   string request_id = 2;
   SignPurpose purpose = 3;
-  // Required when the destination is a cold wallet (hot -> cold without TOTP).
+  // Required when the destination is a cold wallet.
   // The signer checks the signature, that version is the current one,
   // active_from has passed and the destination parsed from the tx is listed.
   ColdWalletList cold_list = 4;
@@ -175,4 +180,22 @@ message PolicyViolation {
   // Machine-readable rule id, e.g. "cold_list.stale_version", "withdrawal.not_approved".
   string rule = 1;
   string detail = 2;
+}
+
+// ----- Migration from dv-processing -----
+
+// MigratedWallet is an address issued by dv-processing.
+message MigratedWallet {
+  Chain chain = 1;
+  // EVM only.
+  uint64 evm_chain_id = 2;
+  uint32 sequence = 3;
+  string address = 4;
+  bool processing = 5;
+}
+
+// MigratedColdWallets are the cold wallets of one chain.
+message MigratedColdWallets {
+  Chain chain = 1;
+  repeated string addresses = 2;
 }

@@ -20,6 +20,7 @@ import (
 const (
 	accountPublicKeyDomain = "dv-signer/account-public-key/v1"
 	coldWalletListDomain   = "dv-signer/cold-list/v1"
+	importKeyDomain        = "dv-signer/import-key/v1"
 )
 
 var ErrBadSignature = errors.New("attest: invalid signature")
@@ -105,6 +106,30 @@ func (c ColdWalletList) Message() ([]byte, error) {
 		}
 	}
 	return b, nil
+}
+
+// ImportKey is the signed content of signer.v1.GetImportKeyResponse.
+type ImportKey struct {
+	ID        string
+	PublicKey [32]byte // X25519
+	ExpiresAt int64    // unix seconds
+}
+
+// Message returns:
+//
+//	"dv-signer/import-key/v1" || 0x00
+//	|| u16be(len(import_key_id)) || import_key_id
+//	|| public_key (32) || i64be(expires_at)
+func (k ImportKey) Message() ([]byte, error) {
+	b := make([]byte, 0, len(importKeyDomain)+1+2+len(k.ID)+32+8)
+	b = append(b, importKeyDomain...)
+	b = append(b, 0)
+	var err error
+	if b, err = appendStr16(b, k.ID); err != nil {
+		return nil, fmt.Errorf("import_key_id: %w", err)
+	}
+	b = append(b, k.PublicKey[:]...)
+	return binary.BigEndian.AppendUint64(b, uint64(k.ExpiresAt)), nil //nolint:gosec // two's complement by spec
 }
 
 // Verify checks an Ed25519 identity signature over msg.

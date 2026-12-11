@@ -1,9 +1,13 @@
 package vault
 
 import (
+	"crypto/hmac"
+	"crypto/sha256"
 	"encoding/binary"
 	"errors"
 )
+
+const keyedHashDomain = "dv-signer/keyed-hash/v1"
 
 // Key records store {mnemonic, passphrase} sealed under the DEK with context
 // "key\x00<key_id>", so a ciphertext copied into another record does not open.
@@ -12,7 +16,8 @@ import (
 
 const keyContextPrefix = "key\x00"
 
-func keyContext(keyID string) []byte {
+// KeyContext is the Seal context of a key record (for RotateDEK re-encryption).
+func KeyContext(keyID string) []byte {
 	return append([]byte(keyContextPrefix), keyID...)
 }
 
@@ -29,13 +34,13 @@ func (v *Vault) SealMnemonic(keyID string, mnemonic, passphrase []byte) ([]byte,
 	pt = append(pt, passphrase...)
 	defer clear(pt)
 
-	return v.Seal(keyContext(keyID), pt)
+	return v.Seal(KeyContext(keyID), pt)
 }
 
 // OpenMnemonic decrypts a SealMnemonic result. The returned slices share one
 // buffer; call the returned wipe function when done.
 func (v *Vault) OpenMnemonic(keyID string, blob []byte) (mnemonic, passphrase []byte, wipe func(), err error) {
-	pt, err := v.Open(keyContext(keyID), blob)
+	pt, err := v.Open(KeyContext(keyID), blob)
 	if err != nil {
 		return nil, nil, nil, err
 	}
@@ -59,4 +64,29 @@ func (v *Vault) OpenMnemonic(keyID string, blob []byte) (mnemonic, passphrase []
 	}
 	passphrase = pt[4+ml : 4+ml+pl : 4+ml+pl]
 	return mnemonic, passphrase, wipe, nil
+}
+
+// KeyedHash returns HMAC-SHA256 of data under the vault index key for
+// context. Used for lookups that must not reveal the data, e.g. the import
+// dedup index idx/fp/<KeyedHash("fp", seed)>: equal seeds give equal hashes,
+// but the hash says nothing about the seed without the index key. The index
+// key is random, sealed under the DEK and survives RotateDEK unchanged, so
+// the index stays valid.
+func (v *Vault) KeyedHash(context string, data []byte) ([]byte, error) {
+	v.mu.RLock()
+	defer v.mu.RUnlock()
+	if v.indexKey == nil {
+		return nil, v.lockedErr()
+	}
+
+	km := hmac.New(sha256.New, v.indexKey.Bytes())
+	km.Write([]byte(keyedHashDomain))
+	km.Write([]byte{0})
+	km.Write([]byte(context))
+	key := km.Sum(nil)
+	defer clear(key)
+
+	m := hmac.New(sha256.New, key)
+	m.Write(data)
+	return m.Sum(nil), nil
 }

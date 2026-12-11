@@ -147,3 +147,24 @@ func MnemonicFromEntropy(entropy []byte) ([]byte, error) {
 
 	return out, nil
 }
+
+// NormalizeMnemonic returns the mnemonic as lowercase ASCII words separated by
+// single spaces, as wallets do before computing the seed. Used for new imports
+// only; mnemonics migrated from dv-processing are kept byte-for-byte.
+// The caller must zero the result.
+func NormalizeMnemonic(mnemonic []byte) []byte {
+	words := bytes.Fields(mnemonic)
+	out := make([]byte, 0, len(mnemonic))
+	for i, w := range words {
+		if i > 0 {
+			out = append(out, ' ')
+		}
+		for _, c := range w {
+			if 'A' <= c && c <= 'Z' {
+				c += 'a' - 'A'
+			}
+			out = append(out, c)
+		}
+	}
+	return out
+}

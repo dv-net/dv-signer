@@ -6,38 +6,19 @@ import (
 	"fmt"
 	"os"
 	"os/signal"
-	"runtime"
 
 	"github.com/dv-net/mx/logger"
 	mxsignal "github.com/dv-net/mx/util/signal"
 
 	"github.com/urfave/cli/v3"
+
+	"github.com/dv-net/dv-signer/internal/build"
 )
-
-var (
-	appName    = "dv-signer"
-	version    = "local"
-	commitHash = "unknown"
-	buildDate  = "unknown"
-	envPrefix  = "DV_SIGNER"
-)
-
-func getVersion() string { return version + "-" + commitHash }
-
-func getBuildInfo() string {
-	return fmt.Sprintf(
-		"\nrelease: %s\ncommit hash: %s\nbuild date: %s\ngo version: %s",
-		version,
-		commitHash,
-		buildDate,
-		runtime.Version(),
-	)
-}
 
 func defaultLoggerOpts() []logger.Option {
 	return []logger.Option{
-		logger.WithAppName(appName),
-		logger.WithAppVersion(getVersion()),
+		logger.WithAppName(build.AppName),
+		logger.WithAppVersion(build.Short()),
 	}
 }
 
@@ -49,13 +30,14 @@ func main() {
 	l := logger.NewExtended(defaultLoggerOpts()...)
 
 	app := &cli.Command{
-		Name:    appName,
-		Version: getVersion(),
+		Name:    build.AppName,
+		Version: build.Short(),
 		Suggest: true,
 		Commands: []*cli.Command{
 			startCMD(),
 			adminCMD(),
 			configCMD(),
+			auditCheckCMD(),
 			versionCMD(),
 		},
 	}

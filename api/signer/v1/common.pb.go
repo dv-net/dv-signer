@@ -157,6 +157,9 @@ const (
 	KeyOrigin_KEY_ORIGIN_GENERATED KeyOrigin = 1
 	// Imported from an encrypted blob (user-provided or browser-generated mnemonic).
 	KeyOrigin_KEY_ORIGIN_IMPORTED KeyOrigin = 2
+	// Migrated from dv-processing (AdminService.ImportOwner): the mnemonic has
+	// existed outside the signer, in the processing database.
+	KeyOrigin_KEY_ORIGIN_MIGRATED KeyOrigin = 3
 )
 
 // Enum value maps for KeyOrigin.
@@ -165,11 +168,13 @@ var (
 		0: "KEY_ORIGIN_UNSPECIFIED",
 		1: "KEY_ORIGIN_GENERATED",
 		2: "KEY_ORIGIN_IMPORTED",
+		3: "KEY_ORIGIN_MIGRATED",
 	}
 	KeyOrigin_value = map[string]int32{
 		"KEY_ORIGIN_UNSPECIFIED": 0,
 		"KEY_ORIGIN_GENERATED":   1,
 		"KEY_ORIGIN_IMPORTED":    2,
+		"KEY_ORIGIN_MIGRATED":    3,
 	}
 )
 
@@ -206,27 +211,29 @@ type SignPurpose int32
 
 const (
 	SignPurpose_SIGN_PURPOSE_UNSPECIFIED SignPurpose = 0
-	// Deposit address -> owner's processing/hot address.
+	// Deposit (hot) address -> owner's processing wallet. Requires
+	// SignContext.cold_list or an ApproveWithdrawal.
 	SignPurpose_SIGN_PURPOSE_SWEEP SignPurpose = 1
 	// Processing address -> deposit address (native coin for gas).
 	SignPurpose_SIGN_PURPOSE_GAS_TOPUP SignPurpose = 2
 	// Owner -> any external address. Requires an ApproveWithdrawal with the same
-	// request_id (TOTP checked by the signer); subject to limits.
+	// request_id (TOTP checked by the signer).
 	SignPurpose_SIGN_PURPOSE_WITHDRAWAL SignPurpose = 3
 	// Tron: freeze/delegate resources.
 	SignPurpose_SIGN_PURPOSE_RESOURCE_DELEGATE SignPurpose = 4
 	// Tron: undelegate/reclaim resources.
 	SignPurpose_SIGN_PURPOSE_RESOURCE_RECLAIM SignPurpose = 5
-	// Refund of a token that is NOT in the token registry of a supported network
-	// (EVM/TRC-20 transfer, TRC-10 asset transfer). Any recipient; native coin and
-	// registered tokens are always rejected. Rate limited.
+	// Reserved, not supported.
 	SignPurpose_SIGN_PURPOSE_RESCUE SignPurpose = 6
-	// Hot -> cold wallet without TOTP. Requires SignContext.cold_list.
+	// Hot -> cold wallet. Requires SignContext.cold_list.
 	SignPurpose_SIGN_PURPOSE_COLD_TRANSFER SignPurpose = 7
-	// Processing wallet -> any external address without TOTP. INSECURE by design
-	// (accepted risk): allowed only when the sender is the registered processing
-	// wallet of the key; global limits apply if configured.
+	// Payout from the registered processing wallet of the key. Without TOTP only
+	// when policy.external.processing_payout is set, otherwise needs an ApproveWithdrawal.
 	SignPurpose_SIGN_PURPOSE_PAYOUT SignPurpose = 8
+	// Hot -> the sender of a deposit to it. BTC-like requires
+	// SignBitcoinLikeRequest.refund_source. EVM, Tron: rate limited, a busy slot
+	// is ResourceExhausted (retry later).
+	SignPurpose_SIGN_PURPOSE_REFUND SignPurpose = 9
 )
 
 // Enum value maps for SignPurpose.
@@ -241,6 +248,7 @@ var (
 		6: "SIGN_PURPOSE_RESCUE",
 		7: "SIGN_PURPOSE_COLD_TRANSFER",
 		8: "SIGN_PURPOSE_PAYOUT",
+		9: "SIGN_PURPOSE_REFUND",
 	}
 	SignPurpose_value = map[string]int32{
 		"SIGN_PURPOSE_UNSPECIFIED":       0,
@@ -252,6 +260,7 @@ var (
 		"SIGN_PURPOSE_RESCUE":            6,
 		"SIGN_PURPOSE_COLD_TRANSFER":     7,
 		"SIGN_PURPOSE_PAYOUT":            8,
+		"SIGN_PURPOSE_REFUND":            9,
 	}
 )
 
@@ -635,7 +644,7 @@ type SignContext struct {
 	// For an external withdrawal it must match an ApproveWithdrawal request_id.
 	RequestId string      `protobuf:"bytes,2,opt,name=request_id,json=requestId,proto3" json:"request_id,omitempty"`
 	Purpose   SignPurpose `protobuf:"varint,3,opt,name=purpose,proto3,enum=signer.v1.SignPurpose" json:"purpose,omitempty"`
-	// Required when the destination is a cold wallet (hot -> cold without TOTP).
+	// Required when the destination is a cold wallet.
 	// The signer checks the signature, that version is the current one,
 	// active_from has passed and the destination parsed from the tx is listed.
 	ColdList      *ColdWalletList `protobuf:"bytes,4,opt,name=cold_list,json=coldList,proto3" json:"cold_list,omitempty"`
@@ -854,6 +863,137 @@ func (x *PolicyViolation) GetDetail() string {
 	return ""
 }
 
+// MigratedWallet is an address issued by dv-processing.
+type MigratedWallet struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	Chain Chain                  `protobuf:"varint,1,opt,name=chain,proto3,enum=signer.v1.Chain" json:"chain,omitempty"`
+	// EVM only.
+	EvmChainId    uint64 `protobuf:"varint,2,opt,name=evm_chain_id,json=evmChainId,proto3" json:"evm_chain_id,omitempty"`
+	Sequence      uint32 `protobuf:"varint,3,opt,name=sequence,proto3" json:"sequence,omitempty"`
+	Address       string `protobuf:"bytes,4,opt,name=address,proto3" json:"address,omitempty"`
+	Processing    bool   `protobuf:"varint,5,opt,name=processing,proto3" json:"processing,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *MigratedWallet) Reset() {
+	*x = MigratedWallet{}
+	mi := &file_signer_v1_common_proto_msgTypes[7]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *MigratedWallet) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*MigratedWallet) ProtoMessage() {}
+
+func (x *MigratedWallet) ProtoReflect() protoreflect.Message {
+	mi := &file_signer_v1_common_proto_msgTypes[7]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use MigratedWallet.ProtoReflect.Descriptor instead.
+func (*MigratedWallet) Descriptor() ([]byte, []int) {
+	return file_signer_v1_common_proto_rawDescGZIP(), []int{7}
+}
+
+func (x *MigratedWallet) GetChain() Chain {
+	if x != nil {
+		return x.Chain
+	}
+	return Chain_CHAIN_UNSPECIFIED
+}
+
+func (x *MigratedWallet) GetEvmChainId() uint64 {
+	if x != nil {
+		return x.EvmChainId
+	}
+	return 0
+}
+
+func (x *MigratedWallet) GetSequence() uint32 {
+	if x != nil {
+		return x.Sequence
+	}
+	return 0
+}
+
+func (x *MigratedWallet) GetAddress() string {
+	if x != nil {
+		return x.Address
+	}
+	return ""
+}
+
+func (x *MigratedWallet) GetProcessing() bool {
+	if x != nil {
+		return x.Processing
+	}
+	return false
+}
+
+// MigratedColdWallets are the cold wallets of one chain.
+type MigratedColdWallets struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Chain         Chain                  `protobuf:"varint,1,opt,name=chain,proto3,enum=signer.v1.Chain" json:"chain,omitempty"`
+	Addresses     []string               `protobuf:"bytes,2,rep,name=addresses,proto3" json:"addresses,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *MigratedColdWallets) Reset() {
+	*x = MigratedColdWallets{}
+	mi := &file_signer_v1_common_proto_msgTypes[8]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *MigratedColdWallets) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*MigratedColdWallets) ProtoMessage() {}
+
+func (x *MigratedColdWallets) ProtoReflect() protoreflect.Message {
+	mi := &file_signer_v1_common_proto_msgTypes[8]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use MigratedColdWallets.ProtoReflect.Descriptor instead.
+func (*MigratedColdWallets) Descriptor() ([]byte, []int) {
+	return file_signer_v1_common_proto_rawDescGZIP(), []int{8}
+}
+
+func (x *MigratedColdWallets) GetChain() Chain {
+	if x != nil {
+		return x.Chain
+	}
+	return Chain_CHAIN_UNSPECIFIED
+}
+
+func (x *MigratedColdWallets) GetAddresses() []string {
+	if x != nil {
+		return x.Addresses
+	}
+	return nil
+}
+
 var File_signer_v1_common_proto protoreflect.FileDescriptor
 
 const file_signer_v1_common_proto_rawDesc = "" +
@@ -899,7 +1039,19 @@ const file_signer_v1_common_proto_rawDesc = "" +
 	"\tsignature\x18\x06 \x01(\fR\tsignature\"=\n" +
 	"\x0fPolicyViolation\x12\x12\n" +
 	"\x04rule\x18\x01 \x01(\tR\x04rule\x12\x16\n" +
-	"\x06detail\x18\x02 \x01(\tR\x06detail*\x9f\x01\n" +
+	"\x06detail\x18\x02 \x01(\tR\x06detail\"\xb0\x01\n" +
+	"\x0eMigratedWallet\x12&\n" +
+	"\x05chain\x18\x01 \x01(\x0e2\x10.signer.v1.ChainR\x05chain\x12 \n" +
+	"\fevm_chain_id\x18\x02 \x01(\x04R\n" +
+	"evmChainId\x12\x1a\n" +
+	"\bsequence\x18\x03 \x01(\rR\bsequence\x12\x18\n" +
+	"\aaddress\x18\x04 \x01(\tR\aaddress\x12\x1e\n" +
+	"\n" +
+	"processing\x18\x05 \x01(\bR\n" +
+	"processing\"[\n" +
+	"\x13MigratedColdWallets\x12&\n" +
+	"\x05chain\x18\x01 \x01(\x0e2\x10.signer.v1.ChainR\x05chain\x12\x1c\n" +
+	"\taddresses\x18\x02 \x03(\tR\taddresses*\x9f\x01\n" +
 	"\x05Chain\x12\x15\n" +
 	"\x11CHAIN_UNSPECIFIED\x10\x00\x12\x11\n" +
 	"\rCHAIN_BITCOIN\x10\x01\x12\x12\n" +
@@ -915,11 +1067,12 @@ const file_signer_v1_common_proto_rawDesc = "" +
 	"\x12ADDRESS_TYPE_P2PKH\x10\x01\x12\x1c\n" +
 	"\x18ADDRESS_TYPE_P2SH_P2WPKH\x10\x02\x12\x17\n" +
 	"\x13ADDRESS_TYPE_P2WPKH\x10\x03\x12\x15\n" +
-	"\x11ADDRESS_TYPE_P2TR\x10\x04*Z\n" +
+	"\x11ADDRESS_TYPE_P2TR\x10\x04*s\n" +
 	"\tKeyOrigin\x12\x1a\n" +
 	"\x16KEY_ORIGIN_UNSPECIFIED\x10\x00\x12\x18\n" +
 	"\x14KEY_ORIGIN_GENERATED\x10\x01\x12\x17\n" +
-	"\x13KEY_ORIGIN_IMPORTED\x10\x02*\x95\x02\n" +
+	"\x13KEY_ORIGIN_IMPORTED\x10\x02\x12\x17\n" +
+	"\x13KEY_ORIGIN_MIGRATED\x10\x03*\xae\x02\n" +
 	"\vSignPurpose\x12\x1c\n" +
 	"\x18SIGN_PURPOSE_UNSPECIFIED\x10\x00\x12\x16\n" +
 	"\x12SIGN_PURPOSE_SWEEP\x10\x01\x12\x1a\n" +
@@ -929,7 +1082,8 @@ const file_signer_v1_common_proto_rawDesc = "" +
 	"\x1dSIGN_PURPOSE_RESOURCE_RECLAIM\x10\x05\x12\x17\n" +
 	"\x13SIGN_PURPOSE_RESCUE\x10\x06\x12\x1e\n" +
 	"\x1aSIGN_PURPOSE_COLD_TRANSFER\x10\a\x12\x17\n" +
-	"\x13SIGN_PURPOSE_PAYOUT\x10\b*\x94\x01\n" +
+	"\x13SIGN_PURPOSE_PAYOUT\x10\b\x12\x17\n" +
+	"\x13SIGN_PURPOSE_REFUND\x10\t*\x94\x01\n" +
 	"\n" +
 	"VaultState\x12\x1b\n" +
 	"\x17VAULT_STATE_UNSPECIFIED\x10\x00\x12\x1d\n" +
@@ -953,7 +1107,7 @@ func file_signer_v1_common_proto_rawDescGZIP() []byte {
 }
 
 var file_signer_v1_common_proto_enumTypes = make([]protoimpl.EnumInfo, 5)
-var file_signer_v1_common_proto_msgTypes = make([]protoimpl.MessageInfo, 7)
+var file_signer_v1_common_proto_msgTypes = make([]protoimpl.MessageInfo, 9)
 var file_signer_v1_common_proto_goTypes = []any{
 	(Chain)(0),                      // 0: signer.v1.Chain
 	(AddressType)(0),                // 1: signer.v1.AddressType
@@ -967,6 +1121,8 @@ var file_signer_v1_common_proto_goTypes = []any{
 	(*SignContext)(nil),             // 9: signer.v1.SignContext
 	(*ColdWalletList)(nil),          // 10: signer.v1.ColdWalletList
 	(*PolicyViolation)(nil),         // 11: signer.v1.PolicyViolation
+	(*MigratedWallet)(nil),          // 12: signer.v1.MigratedWallet
+	(*MigratedColdWallets)(nil),     // 13: signer.v1.MigratedColdWallets
 }
 var file_signer_v1_common_proto_depIdxs = []int32{
 	0,  // 0: signer.v1.Derivation.chain:type_name -> signer.v1.Chain
@@ -978,11 +1134,13 @@ var file_signer_v1_common_proto_depIdxs = []int32{
 	3,  // 6: signer.v1.SignContext.purpose:type_name -> signer.v1.SignPurpose
 	10, // 7: signer.v1.SignContext.cold_list:type_name -> signer.v1.ColdWalletList
 	0,  // 8: signer.v1.ColdWalletList.chain:type_name -> signer.v1.Chain
-	9,  // [9:9] is the sub-list for method output_type
-	9,  // [9:9] is the sub-list for method input_type
-	9,  // [9:9] is the sub-list for extension type_name
-	9,  // [9:9] is the sub-list for extension extendee
-	0,  // [0:9] is the sub-list for field type_name
+	0,  // 9: signer.v1.MigratedWallet.chain:type_name -> signer.v1.Chain
+	0,  // 10: signer.v1.MigratedColdWallets.chain:type_name -> signer.v1.Chain
+	11, // [11:11] is the sub-list for method output_type
+	11, // [11:11] is the sub-list for method input_type
+	11, // [11:11] is the sub-list for extension type_name
+	11, // [11:11] is the sub-list for extension extendee
+	0,  // [0:11] is the sub-list for field type_name
 }
 
 func init() { file_signer_v1_common_proto_init() }
@@ -996,7 +1154,7 @@ func file_signer_v1_common_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_signer_v1_common_proto_rawDesc), len(file_signer_v1_common_proto_rawDesc)),
 			NumEnums:      5,
-			NumMessages:   7,
+			NumMessages:   9,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

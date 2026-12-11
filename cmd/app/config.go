@@ -20,7 +20,7 @@ func cfgPathsFlag() *cli.StringSliceFlag {
 // generatorOptions loads only defaults (no files) and skips validation,
 // so templates can be generated without a real config, certs, etc.
 func generatorOptions() []cfg.Option {
-	return append(config.LoaderOptions(nil, envPrefix), cfg.WithValidate(false))
+	return append(config.LoaderOptions(nil, config.EnvPrefix), cfg.WithValidate(false))
 }
 
 func configCMD() *cli.Command {
@@ -43,7 +43,7 @@ func configCMD() *cli.Command {
 				Usage: "validate config without starting the server",
 				Flags: []cli.Flag{cfgPathsFlag()},
 				Action: func(_ context.Context, cl *cli.Command) error {
-					_, err := config.Load[config.Config](cl.StringSlice("configs"), envPrefix)
+					_, err := config.Load[config.Config](cl.StringSlice("configs"), config.EnvPrefix)
 					return err
 				},
 			},

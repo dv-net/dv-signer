@@ -11,6 +11,9 @@ lint:
   except:
     - FIELD_NOT_REQUIRED
   disallow_comment_ignores: true
+  # schema/tron mirrors the Tron protocol: names and package are the network's.
+  ignore:
+    - schema/tron
 
 breaking:
   use:

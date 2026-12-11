@@ -1,0 +1,107 @@
+# dv-signer systemd unit.
+#
+# The signer runs as the unprivileged user dv-signer (it refuses to start as
+# root). It can write only its state directory; binary, config and TLS files
+# are owned by root and read-only for it, which release builds verify at start.
+#
+# Install (as root):
+#   install -o root -g root -m 0755 dv-signer /usr/bin/dv-signer
+#   install -o root -g root -m 0644 dv-signer.sysusers.conf /usr/lib/sysusers.d/dv-signer.conf
+#   systemd-sysusers
+#   install -d -o root -g dv-signer -m 0750 /etc/dv-signer /etc/dv-signer/tls
+#   install -o root -g dv-signer -m 0640 config.yaml /etc/dv-signer/config.yaml
+#   install -o root -g dv-signer -m 0640 server.pem server.key clients-ca.pem /etc/dv-signer/tls/
+#   install -o root -g root -m 0644 dv-signer.service /etc/systemd/system/dv-signer.service
+#   install -D -o root -g root -m 0644 journald-dv-signer.conf /etc/systemd/journald.conf.d/dv-signer.conf
+#   systemctl restart systemd-journald                # then FSS and forwarding, see that file
+#   usermod -aG dv-signer-admin <operator>      # operators who unlock the vault
+#   systemctl daemon-reload && systemctl enable --now dv-signer
+#   systemd-analyze security dv-signer          # review the exposure score
+#
+# config.yaml on such a host:
+#   server:
+#     admin_socket: /run/dv-signer/admin.sock
+#     admin_group: dv-signer-admin
+#     admin_uids: [0, <operator uid>]
+#     cert_file: /etc/dv-signer/tls/server.pem
+#     key_file: /etc/dv-signer/tls/server.key
+#     client_ca_file: /etc/dv-signer/tls/clients-ca.pem
+#   storage:
+#     path: /var/lib/dv-signer/db
+#     backup_dir: /var/lib/dv-signer/backup
+#
+# Host requirements that a unit can not enforce: a host dedicated to the
+# signer, no swap (or encrypted swap), no kdump, no hibernation, no VM memory
+# snapshots, SSH only through a bastion, no sudo for service users.
+
+[Unit]
+Description=dv-signer: seed storage and transaction signing
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=dv-signer
+Group=dv-signer
+SupplementaryGroups=dv-signer-admin
+ExecStart=/usr/bin/dv-signer start -c /etc/dv-signer/config.yaml
+Restart=on-failure
+RestartSec=5s
+
+# Logs and the audit trail go to journald (artifacts/journald-dv-signer.conf).
+# No rate limit: a dropped line would be a missing audit entry.
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=dv-signer
+LogRateLimitIntervalSec=0
+
+# Directories: /run/dv-signer (admin socket) and /var/lib/dv-signer (database).
+RuntimeDirectory=dv-signer
+RuntimeDirectoryMode=0755
+StateDirectory=dv-signer
+StateDirectoryMode=0700
+UMask=0077
+
+# Memory: no core dumps; room for mlock'ed key buffers.
+LimitCORE=0
+LimitMEMLOCK=64M
+
+# Privileges.
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+AmbientCapabilities=
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+
+# Filesystem: everything read-only except the state directory.
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectProc=invisible
+ProcSubset=pid
+
+# Kernel and namespaces.
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictNamespaces=yes
+RestrictRealtime=yes
+
+# Network and syscalls. setrlimit and prctl are used at start (hardening),
+# so @resources must stay allowed.
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged
+# @privileged includes @chown, but the admin socket is given to
+# server.admin_group with fchownat. Without capabilities the process can only
+# change the group of its own files to one of its groups (SupplementaryGroups).
+SystemCallFilter=@chown
+
+[Install]
+WantedBy=multi-user.target

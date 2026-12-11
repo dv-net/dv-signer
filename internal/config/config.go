@@ -3,8 +3,11 @@ package config
 import (
 	"errors"
 	"fmt"
+	"slices"
+	"strconv"
 	"time"
 
+	"github.com/btcsuite/btcd/btcutil/base58"
 	"github.com/dv-net/mx/logger"
 	"github.com/go-playground/validator/v10"
 )
@@ -87,6 +90,7 @@ type Vault struct {
 	InitArgon2        Argon2        `yaml:"init_argon2" env:"INIT_ARGON2" usage:"argon2id params used only by init of a new vault; existing vault uses params from its header"`
 	MaxUnlockAttempts int           `yaml:"max_unlock_attempts" default:"5" validate:"gte=1" usage:"failed unlock attempts before cooldown" example:"5"`
 	UnlockCooldown    time.Duration `yaml:"unlock_cooldown" default:"15m" usage:"unlock is blocked for this duration after max attempts" example:"15m"`
+	ExportInterval    time.Duration `yaml:"export_interval" default:"10m" validate:"gt=0" usage:"at most one mnemonic export (admin export-mnemonic) per this interval, for the whole signer" example:"10m"`
 	AutoLockIdle      time.Duration `yaml:"auto_lock_idle" default:"0s" usage:"lock vault after inactivity; 0 disables" example:"0s"`
 }
 
@@ -100,6 +104,8 @@ type Networks struct {
 	Testnet     bool     `yaml:"testnet" default:"false" usage:"use testnet params for address encoding" example:"false"`
 	Enabled     []string `yaml:"enabled" validate:"required,min=1,dive,oneof=btc ltc bch doge evm tron ton" usage:"enabled networks" example:"btc,ltc,bch,doge,evm,tron,ton"`
 	EVMChainIDs []uint64 `yaml:"evm_chain_ids" env:"EVM_CHAIN_IDS" usage:"allowlist of EVM chain ids; required when evm is enabled" example:"1,56,137,42161,10,59144"`
+	// TronActivatorContract is the only contract whose activate(address) the signer signs.
+	TronActivatorContract string `yaml:"tron_activator_contract" env:"TRON_ACTIVATOR_CONTRACT" usage:"Tron activator contract (T...): activate(address) calls only to it; empty: activation through a contract is refused" example:"TQuCVz7ZXMwcuT2ERcBYCZzLeNAZofcTgY"`
 }
 
 func (n *Networks) Validate() error {
@@ -108,18 +114,48 @@ func (n *Networks) Validate() error {
 			return errors.New("networks.evm_chain_ids: required when evm is enabled")
 		}
 	}
+	if n.TronActivatorContract != "" {
+		payload, version, err := base58.CheckDecode(n.TronActivatorContract)
+		if err != nil || version != 0x41 || len(payload) != 20 {
+			return fmt.Errorf("networks.tron_activator_contract: %q is not a Tron address", n.TronActivatorContract)
+		}
+	}
 	return nil
 }
 
 // Policy holds global hard caps. Per-owner rules live in storage and are changed via admin API.
 type Policy struct {
-	External            ExternalPolicy `yaml:"external"`
-	AllowedEVMSelectors []string       `yaml:"allowed_evm_selectors" default:"a9059cbb" validate:"dive,hexadecimal,len=8" usage:"allowed EVM call selectors (hex, no 0x)" example:"a9059cbb"`
+	External ExternalPolicy `yaml:"external"`
+	TOTP     TOTP           `yaml:"totp"`
+	// EVMMaxFee caps gas * max fee per gas of every signed EVM tx, per chain id.
+	EVMMaxFee map[string]string `yaml:"evm_max_fee" env:"EVM_MAX_FEE" validate:"dive,keys,numeric,endkeys,numeric" usage:"EVM chain id -> max fee per tx in native coin (e.g. 1: \"0.01\"); chains without a cap get a warning at start"`
+	// BTCLikeMaxFee caps inputs - outputs of BTC-like transactions, per chain.
+	BTCLikeMaxFee map[string]string `yaml:"btclike_max_fee" env:"BTCLIKE_MAX_FEE" validate:"dive,keys,oneof=btc ltc bch doge,endkeys,numeric" usage:"chain (btc ltc bch doge) -> max fee per tx in coins (e.g. btc: \"0.001\"); chains without a cap get a warning at start"`
+	// TronMaxFeeLimit caps raw_data.fee_limit (energy a contract call may burn).
+	TronMaxFeeLimit string `yaml:"tron_max_fee_limit" env:"TRON_MAX_FEE_LIMIT" validate:"omitempty,numeric" usage:"max fee_limit of a Tron tx in TRX; empty: no cap (warning at start)" example:"100"`
+}
+
+// Validate cross-checks sections; called by mx/cfg for the root.
+func (c *Config) Validate() error {
+	for id := range c.Policy.EVMMaxFee {
+		n, err := strconv.ParseUint(id, 10, 64)
+		if err != nil || !slices.Contains(c.Networks.EVMChainIDs, n) {
+			return fmt.Errorf("policy.evm_max_fee: chain id %q is not in networks.evm_chain_ids", id)
+		}
+	}
+	return nil
+}
+
+// TOTP is the second factor checked by the signer (RFC 6238, SHA1, 6 digits, 30 s).
+type TOTP struct {
+	Issuer      string        `yaml:"issuer" default:"DVMerchant" validate:"required" usage:"issuer shown in authenticator apps (dv-processing uses DVMerchant)" example:"DVMerchant"`
+	MaxFailures int           `yaml:"max_failures" default:"5" validate:"gte=1" usage:"wrong codes in a row before the key is locked" example:"5"`
+	Lockout     time.Duration `yaml:"lockout" default:"15m" validate:"gt=0" usage:"how long TOTP stays locked after max_failures" example:"15m"`
 }
 
 type ExternalPolicy struct {
-	MaxPerTx      map[string]string `yaml:"max_per_tx" validate:"dive,keys,min=1,endkeys,numeric" usage:"asset -> max decimal amount per transaction"`
-	MaxPerDay     map[string]string `yaml:"max_per_day" validate:"dive,keys,min=1,endkeys,numeric" usage:"asset -> max decimal amount per 24h"`
-	ColdListDelay time.Duration     `yaml:"cold_list_delay" default:"0s" usage:"attested cold wallet list becomes active after this delay; 0 = immediately" example:"24h"`
-	ApprovalTTL   time.Duration     `yaml:"approval_ttl" default:"24h" validate:"gt=0" usage:"how long a TOTP-approved withdrawal can be signed (incl. fee bumps)" example:"24h"`
+	ColdListDelay    time.Duration `yaml:"cold_list_delay" default:"0s" usage:"attested cold wallet list becomes active after this delay; 0 = immediately" example:"24h"`
+	ProcessingPayout bool          `yaml:"processing_payout" default:"false" usage:"sign transfers from the processing wallet to any address without TOTP" example:"false"`
+	ApprovalTTL      time.Duration `yaml:"approval_ttl" default:"24h" validate:"gt=0" usage:"how long a TOTP-approved withdrawal can be signed (incl. fee bumps)" example:"24h"`
+	RefundInterval   time.Duration `yaml:"refund_interval" default:"1h" validate:"gte=1m" usage:"EVM/Tron refunds without TOTP: at most one new refund per key per interval" example:"1h"`
 }

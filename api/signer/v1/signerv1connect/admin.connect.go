@@ -49,12 +49,11 @@ const (
 	AdminServiceExportMnemonicProcedure = "/signer.v1.AdminService/ExportMnemonic"
 	// AdminServiceListKeysProcedure is the fully-qualified name of the AdminService's ListKeys RPC.
 	AdminServiceListKeysProcedure = "/signer.v1.AdminService/ListKeys"
-	// AdminServiceSetKeyLimitsProcedure is the fully-qualified name of the AdminService's SetKeyLimits
+	// AdminServiceImportOwnerProcedure is the fully-qualified name of the AdminService's ImportOwner
 	// RPC.
-	AdminServiceSetKeyLimitsProcedure = "/signer.v1.AdminService/SetKeyLimits"
-	// AdminServiceListAuditLogProcedure is the fully-qualified name of the AdminService's ListAuditLog
-	// RPC.
-	AdminServiceListAuditLogProcedure = "/signer.v1.AdminService/ListAuditLog"
+	AdminServiceImportOwnerProcedure = "/signer.v1.AdminService/ImportOwner"
+	// AdminServiceResetTOTPProcedure is the fully-qualified name of the AdminService's ResetTOTP RPC.
+	AdminServiceResetTOTPProcedure = "/signer.v1.AdminService/ResetTOTP"
 )
 
 // AdminServiceClient is a client for the signer.v1.AdminService service.
@@ -65,7 +64,8 @@ type AdminServiceClient interface {
 	Unlock(context.Context, *connect.Request[v1.UnlockRequest]) (*connect.Response[v1.UnlockResponse], error)
 	// Wipe KEK/DEK from memory.
 	Lock(context.Context, *connect.Request[v1.LockRequest]) (*connect.Response[v1.LockResponse], error)
-	// Re-wrap DEK with a new password. Stored seeds are not re-encrypted.
+	// Change the master password; with rotate_dek also replace the DEK and
+	// re-encrypt every stored secret. The database is compacted afterwards.
 	ChangeMasterPassword(context.Context, *connect.Request[v1.ChangeMasterPasswordRequest]) (*connect.Response[v1.ChangeMasterPasswordResponse], error)
 	// Consistent pebble checkpoint into storage.backup_dir (encrypted data only).
 	Backup(context.Context, *connect.Request[v1.BackupRequest]) (*connect.Response[v1.BackupResponse], error)
@@ -74,13 +74,23 @@ type AdminServiceClient interface {
 	// Requires an unlocked vault AND the master password again (socket access
 	// alone is not enough). Rate limited, always written to the audit log;
 	// the mnemonic itself is never logged. The CLI prints it to a TTY only.
+	// Errors: PermissionDenied - wrong password (counts as a failed unlock);
+	// FailedPrecondition - locked, cooldown, or the export interval has not passed.
 	ExportMnemonic(context.Context, *connect.Request[v1.ExportMnemonicRequest]) (*connect.Response[v1.ExportMnemonicResponse], error)
-	// List keys metadata. Never returns key material.
+	// List key metadata. Never returns key material. Works while locked.
 	ListKeys(context.Context, *connect.Request[v1.ListKeysRequest]) (*connect.Response[v1.ListKeysResponse], error)
-	// Set per-key limits. Can only be stricter than global policy caps.
-	SetKeyLimits(context.Context, *connect.Request[v1.SetKeyLimitsRequest]) (*connect.Response[v1.SetKeyLimitsResponse], error)
-	// Read the hash-chained audit log.
-	ListAuditLog(context.Context, *connect.Request[v1.ListAuditLogRequest]) (*connect.Response[v1.ListAuditLogResponse], error)
+	// Migrate one owner from dv-processing: mnemonic, TOTP secret, processing
+	// wallet bindings and cold wallet lists, in one transaction. The automatic
+	// path of the same import is SignerService.MigrateOwner; both share the
+	// record of migrated owners, so an owner is imported once. Every given
+	// wallet address is re-derived first; any mismatch refuses the owner.
+	// With verify_only nothing is written. Repeating the import of an owner
+	// returns the stored result. Requires an unlocked vault. Errors are explicit:
+	// the caller is the operator who holds the mnemonics.
+	ImportOwner(context.Context, *connect.Request[v1.ImportOwnerRequest]) (*connect.Response[v1.ImportOwnerResponse], error)
+	// Delete the TOTP secret of a key (lost phone): processing can enroll again.
+	// The only way to replace a confirmed TOTP.
+	ResetTOTP(context.Context, *connect.Request[v1.ResetTOTPRequest]) (*connect.Response[v1.ResetTOTPResponse], error)
 }
 
 // NewAdminServiceClient constructs a client for the signer.v1.AdminService service. By default, it
@@ -137,17 +147,16 @@ func NewAdminServiceClient(httpClient connect.HTTPClient, baseURL string, opts .
 			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
 			connect.WithClientOptions(opts...),
 		),
-		setKeyLimits: connect.NewClient[v1.SetKeyLimitsRequest, v1.SetKeyLimitsResponse](
+		importOwner: connect.NewClient[v1.ImportOwnerRequest, v1.ImportOwnerResponse](
 			httpClient,
-			baseURL+AdminServiceSetKeyLimitsProcedure,
-			connect.WithSchema(adminServiceMethods.ByName("SetKeyLimits")),
+			baseURL+AdminServiceImportOwnerProcedure,
+			connect.WithSchema(adminServiceMethods.ByName("ImportOwner")),
 			connect.WithClientOptions(opts...),
 		),
-		listAuditLog: connect.NewClient[v1.ListAuditLogRequest, v1.ListAuditLogResponse](
+		resetTOTP: connect.NewClient[v1.ResetTOTPRequest, v1.ResetTOTPResponse](
 			httpClient,
-			baseURL+AdminServiceListAuditLogProcedure,
-			connect.WithSchema(adminServiceMethods.ByName("ListAuditLog")),
-			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+			baseURL+AdminServiceResetTOTPProcedure,
+			connect.WithSchema(adminServiceMethods.ByName("ResetTOTP")),
 			connect.WithClientOptions(opts...),
 		),
 	}
@@ -162,8 +171,8 @@ type adminServiceClient struct {
 	backup               *connect.Client[v1.BackupRequest, v1.BackupResponse]
 	exportMnemonic       *connect.Client[v1.ExportMnemonicRequest, v1.ExportMnemonicResponse]
 	listKeys             *connect.Client[v1.ListKeysRequest, v1.ListKeysResponse]
-	setKeyLimits         *connect.Client[v1.SetKeyLimitsRequest, v1.SetKeyLimitsResponse]
-	listAuditLog         *connect.Client[v1.ListAuditLogRequest, v1.ListAuditLogResponse]
+	importOwner          *connect.Client[v1.ImportOwnerRequest, v1.ImportOwnerResponse]
+	resetTOTP            *connect.Client[v1.ResetTOTPRequest, v1.ResetTOTPResponse]
 }
 
 // Init calls signer.v1.AdminService.Init.
@@ -201,14 +210,14 @@ func (c *adminServiceClient) ListKeys(ctx context.Context, req *connect.Request[
 	return c.listKeys.CallUnary(ctx, req)
 }
 
-// SetKeyLimits calls signer.v1.AdminService.SetKeyLimits.
-func (c *adminServiceClient) SetKeyLimits(ctx context.Context, req *connect.Request[v1.SetKeyLimitsRequest]) (*connect.Response[v1.SetKeyLimitsResponse], error) {
-	return c.setKeyLimits.CallUnary(ctx, req)
+// ImportOwner calls signer.v1.AdminService.ImportOwner.
+func (c *adminServiceClient) ImportOwner(ctx context.Context, req *connect.Request[v1.ImportOwnerRequest]) (*connect.Response[v1.ImportOwnerResponse], error) {
+	return c.importOwner.CallUnary(ctx, req)
 }
 
-// ListAuditLog calls signer.v1.AdminService.ListAuditLog.
-func (c *adminServiceClient) ListAuditLog(ctx context.Context, req *connect.Request[v1.ListAuditLogRequest]) (*connect.Response[v1.ListAuditLogResponse], error) {
-	return c.listAuditLog.CallUnary(ctx, req)
+// ResetTOTP calls signer.v1.AdminService.ResetTOTP.
+func (c *adminServiceClient) ResetTOTP(ctx context.Context, req *connect.Request[v1.ResetTOTPRequest]) (*connect.Response[v1.ResetTOTPResponse], error) {
+	return c.resetTOTP.CallUnary(ctx, req)
 }
 
 // AdminServiceHandler is an implementation of the signer.v1.AdminService service.
@@ -219,7 +228,8 @@ type AdminServiceHandler interface {
 	Unlock(context.Context, *connect.Request[v1.UnlockRequest]) (*connect.Response[v1.UnlockResponse], error)
 	// Wipe KEK/DEK from memory.
 	Lock(context.Context, *connect.Request[v1.LockRequest]) (*connect.Response[v1.LockResponse], error)
-	// Re-wrap DEK with a new password. Stored seeds are not re-encrypted.
+	// Change the master password; with rotate_dek also replace the DEK and
+	// re-encrypt every stored secret. The database is compacted afterwards.
 	ChangeMasterPassword(context.Context, *connect.Request[v1.ChangeMasterPasswordRequest]) (*connect.Response[v1.ChangeMasterPasswordResponse], error)
 	// Consistent pebble checkpoint into storage.backup_dir (encrypted data only).
 	Backup(context.Context, *connect.Request[v1.BackupRequest]) (*connect.Response[v1.BackupResponse], error)
@@ -228,13 +238,23 @@ type AdminServiceHandler interface {
 	// Requires an unlocked vault AND the master password again (socket access
 	// alone is not enough). Rate limited, always written to the audit log;
 	// the mnemonic itself is never logged. The CLI prints it to a TTY only.
+	// Errors: PermissionDenied - wrong password (counts as a failed unlock);
+	// FailedPrecondition - locked, cooldown, or the export interval has not passed.
 	ExportMnemonic(context.Context, *connect.Request[v1.ExportMnemonicRequest]) (*connect.Response[v1.ExportMnemonicResponse], error)
-	// List keys metadata. Never returns key material.
+	// List key metadata. Never returns key material. Works while locked.
 	ListKeys(context.Context, *connect.Request[v1.ListKeysRequest]) (*connect.Response[v1.ListKeysResponse], error)
-	// Set per-key limits. Can only be stricter than global policy caps.
-	SetKeyLimits(context.Context, *connect.Request[v1.SetKeyLimitsRequest]) (*connect.Response[v1.SetKeyLimitsResponse], error)
-	// Read the hash-chained audit log.
-	ListAuditLog(context.Context, *connect.Request[v1.ListAuditLogRequest]) (*connect.Response[v1.ListAuditLogResponse], error)
+	// Migrate one owner from dv-processing: mnemonic, TOTP secret, processing
+	// wallet bindings and cold wallet lists, in one transaction. The automatic
+	// path of the same import is SignerService.MigrateOwner; both share the
+	// record of migrated owners, so an owner is imported once. Every given
+	// wallet address is re-derived first; any mismatch refuses the owner.
+	// With verify_only nothing is written. Repeating the import of an owner
+	// returns the stored result. Requires an unlocked vault. Errors are explicit:
+	// the caller is the operator who holds the mnemonics.
+	ImportOwner(context.Context, *connect.Request[v1.ImportOwnerRequest]) (*connect.Response[v1.ImportOwnerResponse], error)
+	// Delete the TOTP secret of a key (lost phone): processing can enroll again.
+	// The only way to replace a confirmed TOTP.
+	ResetTOTP(context.Context, *connect.Request[v1.ResetTOTPRequest]) (*connect.Response[v1.ResetTOTPResponse], error)
 }
 
 // NewAdminServiceHandler builds an HTTP handler from the service implementation. It returns the
@@ -287,17 +307,16 @@ func NewAdminServiceHandler(svc AdminServiceHandler, opts ...connect.HandlerOpti
 		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
 		connect.WithHandlerOptions(opts...),
 	)
-	adminServiceSetKeyLimitsHandler := connect.NewUnaryHandler(
-		AdminServiceSetKeyLimitsProcedure,
-		svc.SetKeyLimits,
-		connect.WithSchema(adminServiceMethods.ByName("SetKeyLimits")),
+	adminServiceImportOwnerHandler := connect.NewUnaryHandler(
+		AdminServiceImportOwnerProcedure,
+		svc.ImportOwner,
+		connect.WithSchema(adminServiceMethods.ByName("ImportOwner")),
 		connect.WithHandlerOptions(opts...),
 	)
-	adminServiceListAuditLogHandler := connect.NewUnaryHandler(
-		AdminServiceListAuditLogProcedure,
-		svc.ListAuditLog,
-		connect.WithSchema(adminServiceMethods.ByName("ListAuditLog")),
-		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+	adminServiceResetTOTPHandler := connect.NewUnaryHandler(
+		AdminServiceResetTOTPProcedure,
+		svc.ResetTOTP,
+		connect.WithSchema(adminServiceMethods.ByName("ResetTOTP")),
 		connect.WithHandlerOptions(opts...),
 	)
 	return "/signer.v1.AdminService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -316,10 +335,10 @@ func NewAdminServiceHandler(svc AdminServiceHandler, opts ...connect.HandlerOpti
 			adminServiceExportMnemonicHandler.ServeHTTP(w, r)
 		case AdminServiceListKeysProcedure:
 			adminServiceListKeysHandler.ServeHTTP(w, r)
-		case AdminServiceSetKeyLimitsProcedure:
-			adminServiceSetKeyLimitsHandler.ServeHTTP(w, r)
-		case AdminServiceListAuditLogProcedure:
-			adminServiceListAuditLogHandler.ServeHTTP(w, r)
+		case AdminServiceImportOwnerProcedure:
+			adminServiceImportOwnerHandler.ServeHTTP(w, r)
+		case AdminServiceResetTOTPProcedure:
+			adminServiceResetTOTPHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -357,10 +376,10 @@ func (UnimplementedAdminServiceHandler) ListKeys(context.Context, *connect.Reque
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("signer.v1.AdminService.ListKeys is not implemented"))
 }
 
-func (UnimplementedAdminServiceHandler) SetKeyLimits(context.Context, *connect.Request[v1.SetKeyLimitsRequest]) (*connect.Response[v1.SetKeyLimitsResponse], error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("signer.v1.AdminService.SetKeyLimits is not implemented"))
+func (UnimplementedAdminServiceHandler) ImportOwner(context.Context, *connect.Request[v1.ImportOwnerRequest]) (*connect.Response[v1.ImportOwnerResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("signer.v1.AdminService.ImportOwner is not implemented"))
 }
 
-func (UnimplementedAdminServiceHandler) ListAuditLog(context.Context, *connect.Request[v1.ListAuditLogRequest]) (*connect.Response[v1.ListAuditLogResponse], error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("signer.v1.AdminService.ListAuditLog is not implemented"))
+func (UnimplementedAdminServiceHandler) ResetTOTP(context.Context, *connect.Request[v1.ResetTOTPRequest]) (*connect.Response[v1.ResetTOTPResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("signer.v1.AdminService.ResetTOTP is not implemented"))
 }

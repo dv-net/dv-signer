@@ -1,10 +1,8 @@
 //go:build linux
 
 // Package hardening applies process protections. They are always on and not
-// configurable (see CLAUDE.md): a core dump or ptrace by another process of the
-// same user would expose DEK, identity key and seeds held in memory.
-//
-// None of this protects against root on the host (docs/PLAN.md §2).
+// configurable: a core dump or ptrace by another process of the
+// same user would expose secrets held in memory.
 package hardening
 
 import (

@@ -112,3 +112,28 @@ func TestMnemonicRoundTrip(t *testing.T) {
 		t.Error("15 bytes of entropy must be rejected")
 	}
 }
+
+func TestNormalizeMnemonic(t *testing.T) {
+	got := NormalizeMnemonic([]byte("  Abandon\tabandon  ABANDON abandon abandon abandon abandon abandon abandon abandon abandon about\n"))
+	want := "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about"
+	if string(got) != want {
+		t.Errorf("got %q", got)
+	}
+}
+
+// BIP32 test vector 1 seed has master fingerprint 3442193e.
+func TestMasterFingerprint(t *testing.T) {
+	seed, _ := hex.DecodeString("000102030405060708090a0b0c0d0e0f")
+	if _, err := MasterFingerprint(seed); err == nil {
+		t.Fatal("16-byte seed must be rejected")
+	}
+	// Known: "abandon ... about" with empty passphrase has fingerprint 73c5da0a.
+	s, err := Seed([]byte("abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about"), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	fp, err := MasterFingerprint(s)
+	if err != nil || fp != "73c5da0a" {
+		t.Fatalf("fingerprint %q, %v; want 73c5da0a", fp, err)
+	}
+}

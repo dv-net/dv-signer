@@ -1,13 +1,15 @@
-// Package server serves SignerService and AdminService.
+// Package server is the transport of SignerService and AdminService (handlers
+// are in internal/handler).
 //
 //   - TCP (server.listen): TLS 1.3, client certificate required, verified by
 //     the client CA and pinned by SPKI; role from config (processing, monitoring).
 //   - unix socket (server.admin_socket): no TLS; the peer uid (SO_PEERCRED) in
 //     server.admin_uids gets ROLE_ADMIN. Admin never exists on TCP.
 //
-// Both listeners serve the same handlers; the auth interceptor decides per
-// method from the (signer.v1.allowed_roles) option. Only binary protobuf
-// over POST is accepted, no reflection.
+// TCP serves SignerService only: AdminService is not routed there at all. The
+// socket serves both. The auth interceptor decides per method from the
+// (signer.v1.allowed_roles) option and refuses ROLE_ADMIN off the socket. Only
+// binary protobuf over POST is accepted, no reflection.
 package server
 
 import (
@@ -15,39 +17,35 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	stdlog "log"
 	"net"
 	"net/http"
 	"os"
 	"os/user"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 
 	"connectrpc.com/connect"
+	"github.com/dv-net/mx/logger"
 
 	"github.com/dv-net/dv-signer/api/signer/v1/signerv1connect"
 	"github.com/dv-net/dv-signer/internal/config"
-	"github.com/dv-net/dv-signer/internal/storage"
-	"github.com/dv-net/dv-signer/internal/vault"
 )
 
 const shutdownTimeout = 10 * time.Second
 
-// Deps are the services the handlers use.
-type Deps struct {
-	Vault       *vault.Vault
-	DB          *storage.DB
-	BackupDir   string
-	EVMChainIDs []uint64
-	Version     string
-	Log         Logger
-	Now         func() time.Time
+// Handlers are the RPC implementations served on both listeners.
+type Handlers struct {
+	Signer signerv1connect.SignerServiceHandler
+	Admin  signerv1connect.AdminServiceHandler
 }
 
 // Server owns both listeners.
 type Server struct {
 	conf config.Server
-	log  Logger
+	log  logger.Logger
 
 	tcp  *http.Server
 	unix *http.Server
@@ -56,10 +54,11 @@ type Server struct {
 	unixLn net.Listener
 }
 
-// New builds handlers and TLS configuration; Listen opens the sockets.
-func New(conf config.Server, d Deps) (*Server, error) {
-	if d.Now == nil {
-		d.Now = time.Now
+// New builds the TLS configuration and mounts the handlers behind the auth
+// interceptor; Listen opens the sockets.
+func New(conf config.Server, log logger.Logger, h Handlers, auditor Auditor) (*Server, error) {
+	if log == nil || h.Signer == nil || h.Admin == nil || auditor == nil {
+		return nil, errors.New("server: logger, both handlers and the audit log are required")
 	}
 	clients, err := clientMap(conf.Clients)
 	if err != nil {
@@ -70,41 +69,38 @@ func New(conf config.Server, d Deps) (*Server, error) {
 		return nil, err
 	}
 
+	interceptor := newAuthInterceptor(log, auditor, conf.RateLimitRPS)
 	opts := []connect.HandlerOption{
-		connect.WithInterceptors(newAuthInterceptor(d.Log, conf.RateLimitRPS)),
+		connect.WithInterceptors(interceptor),
 		connect.WithReadMaxBytes(int(conf.MaxRequestBytes)),
 	}
 
-	mux := http.NewServeMux()
-	mux.Handle(signerv1connect.NewSignerServiceHandler(&signerHandler{
-		vault:       d.Vault,
-		version:     d.Version,
-		evmChainIDs: d.EVMChainIDs,
-	}, opts...))
-	mux.Handle(signerv1connect.NewAdminServiceHandler(&adminHandler{
-		vault:     d.Vault,
-		db:        d.DB,
-		backupDir: d.BackupDir,
-		now:       d.Now,
-	}, opts...))
-	api := protoOnly(conf.MaxRequestBytes, mux)
+	// AdminService is never routed on TCP: its paths do not exist there (404), whatever
+	// the roles say. The admin socket serves both services.
+	tcpMux := http.NewServeMux()
+	tcpMux.Handle(signerv1connect.NewSignerServiceHandler(h.Signer, opts...))
+	tcpMux.Handle("/"+signerv1connect.AdminServiceName+"/", interceptor.adminNotRouted())
+	unixMux := http.NewServeMux()
+	unixMux.Handle(signerv1connect.NewSignerServiceHandler(h.Signer, opts...))
+	unixMux.Handle(signerv1connect.NewAdminServiceHandler(h.Admin, opts...))
 
-	s := &Server{conf: conf, log: d.Log}
+	s := &Server{conf: conf, log: log}
 
 	s.tcp = &http.Server{
-		Handler:           tcpPeer(clients, api),
+		Handler:           tcpPeer(clients, protoOnly(conf.MaxRequestBytes, tcpMux)),
+		ErrorLog:          httpErrorLog(log, "tcp"),
 		TLSConfig:         tlsConf,
 		ReadHeaderTimeout: conf.ReadTimeout,
 		ReadTimeout:       conf.ReadTimeout,
 		WriteTimeout:      conf.WriteTimeout,
-		ErrorLog:          nil,
 	}
 
 	unixProtocols := new(http.Protocols)
 	unixProtocols.SetHTTP1(true)
 	unixProtocols.SetUnencryptedHTTP2(true) // gRPC clients over the socket
 	s.unix = &http.Server{
-		Handler:           unixPeer(conf.AdminUIDs, api),
+		Handler:           unixPeer(conf.AdminUIDs, protoOnly(conf.MaxRequestBytes, unixMux)),
+		ErrorLog:          httpErrorLog(log, "unix"),
 		ConnContext:       unixConnContext,
 		Protocols:         unixProtocols,
 		ReadHeaderTimeout: conf.ReadTimeout,
@@ -209,4 +205,20 @@ func listenUnix(path, group string) (net.Listener, error) {
 		return nil, fmt.Errorf("chmod admin socket: %w", err)
 	}
 	return ln, nil
+}
+
+// httpErrorLog sends net/http's own messages (TLS handshake failures, an unpinned
+// client certificate, broken connections) to the structured log instead of stderr.
+func httpErrorLog(log logger.Logger, transport string) *stdlog.Logger {
+	return stdlog.New(httpLogWriter{log: log, transport: transport}, "", 0)
+}
+
+type httpLogWriter struct {
+	log       logger.Logger
+	transport string
+}
+
+func (w httpLogWriter) Write(p []byte) (int, error) {
+	w.log.Warnw("http server", "transport", w.transport, "error", strings.TrimSpace(string(p)))
+	return len(p), nil
 }

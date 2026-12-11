@@ -22,8 +22,7 @@ service SignerService {
 
   // Import key for encrypting a mnemonic on the client side (HPKE, X25519).
   // The key is signed by the signer identity key; the client must verify the
-  // signature against a pinned identity fingerprint, otherwise a compromised
-  // processing could substitute its own key.
+  // signature against a pinned identity fingerprint.
   rpc GetImportKey(GetImportKeyRequest) returns (GetImportKeyResponse) {
     option (allowed_roles) = ROLE_PROCESSING;
     option idempotency_level = NO_SIDE_EFFECTS;
@@ -49,6 +48,28 @@ service SignerService {
     option (allowed_roles) = ROLE_PROCESSING;
   }
 
+  // Migrate an owner of dv-processing that predates the signer: the automatic
+  // path of AdminService.ImportOwner, called by processing at start. The
+  // mnemonic, passphrase and confirmed TOTP secret come sealed to the import
+  // key (MigrationPayload, domain "dv-signer/migrate/v1"); wallets and cold
+  // wallets in the clear. The mnemonic is kept byte for byte (no
+  // normalization), so the stored addresses stay valid; every given wallet is
+  // re-derived, any mismatch refuses the owner.
+  //
+  // It only ever creates a NEW key: an existing key never gets a TOTP secret
+  // or a cold list this way. The caller supplies the mnemonic, so it gains
+  // nothing it did not have: whoever knows it controls the funds anyway.
+  //
+  // Repeating the migration of an owner (by either path) with the same
+  // mnemonic returns the stored result with already_imported. Requires an
+  // unlocked vault. Errors: InvalidArgument - the blob does not open, the
+  // payload is invalid or an address does not derive; AlreadyExists - the
+  // owner was migrated with another mnemonic, or the mnemonic is stored as
+  // another key; FailedPrecondition - vault locked or the import key expired.
+  rpc MigrateOwner(MigrateOwnerRequest) returns (MigrateOwnerResponse) {
+    option (allowed_roles) = ROLE_PROCESSING;
+  }
+
   // List processing wallet bindings of a key.
   rpc ListProcessingWallets(ListProcessingWalletsRequest) returns (ListProcessingWalletsResponse) {
     option (allowed_roles) = ROLE_PROCESSING;
@@ -63,6 +84,35 @@ service SignerService {
     option idempotency_level = NO_SIDE_EFFECTS;
   }
 
+  // Start TOTP enrollment of a key: the signer generates the secret and returns
+  // the otpauth:// URI (for a QR code). Allowed only while TOTP is not
+  // confirmed; calling again returns the same pending secret, so the QR code
+  // does not change when the page is reloaded. After confirmation only
+  // AdminService.ResetTOTP can restart it.
+  rpc EnrollTOTP(EnrollTOTPRequest) returns (EnrollTOTPResponse) {
+    option (allowed_roles) = ROLE_PROCESSING;
+  }
+
+  // Confirm enrollment with the first valid code.
+  rpc ConfirmTOTP(ConfirmTOTPRequest) returns (ConfirmTOTPResponse) {
+    option (allowed_roles) = ROLE_PROCESSING;
+  }
+
+  // TOTP state of a key: none, pending confirmation or confirmed.
+  rpc GetTOTPStatus(GetTOTPStatusRequest) returns (GetTOTPStatusResponse) {
+    option (allowed_roles) = ROLE_PROCESSING;
+    option idempotency_level = NO_SIDE_EFFECTS;
+  }
+
+  // Check a TOTP code of a confirmed key for an action outside the signer
+  // (merchant settings, address book...). Wrong codes count towards the
+  // lockout, but a valid code is not consumed: the merchant checks a code and
+  // then passes the same code on (e.g. to a withdrawal). It authorizes nothing
+  // in the signer: approvals and cold lists take the code themselves.
+  rpc VerifyTOTP(VerifyTOTPRequest) returns (VerifyTOTPResponse) {
+    option (allowed_roles) = ROLE_PROCESSING;
+  }
+
   // Verify a TOTP code and attest the owner's cold wallet list of one chain.
   // Replaces the whole list (as processing does today), bumps its version.
   // Requires an unlocked vault (TOTP secret is under DEK).
@@ -70,7 +120,7 @@ service SignerService {
     option (allowed_roles) = ROLE_PROCESSING;
   }
 
-  // Verify a TOTP code and approve one external withdrawal to any address.
+  // Verify a TOTP code and approve one external withdrawal.
   // Called synchronously when processing creates the transfer; the later
   // Sign* with the same request_id must match destination, asset and amount.
   // Requires an unlocked vault.
@@ -78,7 +128,7 @@ service SignerService {
     option (allowed_roles) = ROLE_PROCESSING;
   }
 
-  // Sign a BTC/LTC/BCH/DOGE transaction given as PSBT.
+  // Sign a BTC/LTC/BCH/DOGE transaction; the signer builds it from the fields.
   rpc SignBitcoinLike(SignBitcoinLikeRequest) returns (SignBitcoinLikeResponse) {
     option (allowed_roles) = ROLE_PROCESSING;
   }
@@ -123,6 +173,11 @@ message StatusResponse {
   // start if any of its EVM networks is missing here: SignRescueEVM is allowed
   // for every chain id outside this list.
   repeated uint64 evm_chain_ids = 4;
+  // Ed25519 identity public key, 32 bytes; empty before init. Clients put it in
+  // their config once (checking it against the fingerprint printed by
+  // `dv-signer admin init`) and verify signatures with the configured key,
+  // never with this field at run time.
+  bytes identity_public_key = 5;
 }
 
 // ----- Import key -----
@@ -177,8 +232,12 @@ message CreateKeyRequest {
   // Repeated calls with the same value return the same response (safe retries).
   string idempotency_key = 1;
 
-  // Owner identifier known to the client (e.g. the store external id).
-  // Bound into the import AAD and written to the audit log.
+  // dv-processing owners.id (UUID; dv-merchant keeps it as
+  // users.processing_owner_id). Migrated keys use the same value, so one id
+  // finds a key in ListKeys. It must exist before CreateKey: processing
+  // generates it for generate; for import the merchant generates it, because
+  // the browser binds it into the import AAD, and processing creates the
+  // owner with that id. Written to the audit log, never changed.
   string owner_ref = 5;
 
   // Processing wallets of the new owner (usually sequence 0 per network),
@@ -240,6 +299,44 @@ message CreateKeyResponse {
   reserved "already_exists";
 }
 
+// ----- Migration -----
+
+// MigrateOwnerRequest is one owner of dv-processing (see MigrateOwner).
+message MigrateOwnerRequest {
+  // owners.id in dv-processing; bound into the AAD.
+  string owner_ref = 1;
+  // From GetImportKeyResponse.
+  string import_key_id = 2;
+  // HPKE encapsulated key, 32 bytes.
+  bytes encapsulated_key = 3;
+  // HPKE ciphertext of a serialized MigrationPayload: as ImportKey, with
+  // info and AAD prefix "dv-signer/migrate/v1" instead of "dv-signer/import/v1".
+  bytes sealed_blob = 4;
+  // At most 1000, processing wallets first; as ImportOwnerRequest.wallets.
+  // Processing checks its other wallets against the account public keys.
+  repeated MigratedWallet wallets = 5;
+  // Attested as is: version 1, active immediately.
+  repeated MigratedColdWallets cold_wallets = 6;
+}
+
+// MigrationPayload is the plaintext of MigrateOwnerRequest.sealed_blob.
+message MigrationPayload {
+  // Exactly as stored by dv-processing (no normalization).
+  bytes mnemonic = 1;
+  bytes passphrase = 2;
+  // Raw secret of a CONFIRMED authenticator; empty when there is none.
+  bytes totp_secret = 3;
+}
+
+// MigrateOwnerResponse is ImportOwnerResponse for processing.
+message MigrateOwnerResponse {
+  string key_id = 1;
+  string master_fingerprint = 2;
+  repeated ColdWalletList cold_lists = 3;
+  // The owner was migrated before (by this method or ImportOwner).
+  bool already_imported = 4;
+}
+
 // ----- Account public keys -----
 
 // GetAccountPublicKeysRequest selects a key.
@@ -278,39 +375,79 @@ message DerivedAddress {
 
 // ----- BTC-like -----
 
-// SignBitcoinLikeRequest carries an unsigned PSBT.
+// SignBitcoinLikeRequest describes the transaction; the signer builds it
+// itself (no PSBT: PSBT has no BCH, and every extra field is a place where
+// what is checked can differ from what is signed).
 //
-// PSBT must contain witness_utxo/non_witness_utxo for every input: amounts are
-// needed for sighash (segwit, BCH) and for fee/amount policy checks.
+// Every input is spent by the key (all inputs must be the owner's). Inputs
+// whose signature does not commit to the amount (P2PKH on BTC, LTC, DOGE)
+// need prev_tx: the signer checks its hash, takes amount and script from it.
+// Segwit v0, taproot and BCH (FORKID) signatures commit to the amount, so a
+// wrong amount only makes the signature invalid.
+//
+// Signed when there are no external outputs (sweep, consolidation), or the
+// inputs are all the processing wallet (payout), or every external output is
+// on the cold wallet list, or there is exactly one external output that
+// matches an approved withdrawal (bound to the unsigned txid). The fee
+// (inputs - outputs) must not exceed policy.btclike_max_fee.
 message SignBitcoinLikeRequest {
   SignContext ctx = 1;
+  // CHAIN_BITCOIN, CHAIN_LITECOIN, CHAIN_BITCOIN_CASH or CHAIN_DOGECOIN.
   Chain chain = 2;
-  bytes psbt = 3;
-  // Which key signs each input. The signer derives the key, checks that its
-  // script matches the input's prevout, and refuses otherwise.
-  repeated InputKey inputs = 4;
-  // Outputs that belong to the owner (change, sweep target).
-  // Everything else is treated as external.
-  repeated OwnedOutput owned_outputs = 5;
+  // 1 or 2.
+  int32 version = 3;
+  uint32 lock_time = 4;
+  repeated TxInput inputs = 5;
+  repeated TxOutput outputs = 6;
+  // Set for SIGN_PURPOSE_REFUND.
+  RefundSource refund_source = 7;
 }
 
-// InputKey maps a PSBT input to the key that spends it.
-message InputKey {
-  uint32 input_index = 1;
-  Derivation derivation = 2;
+// RefundSource proves who sent a deposit, by hashes only. The refund must spend
+// an output of source_tx (so source_tx is in the chain: otherwise the refund is
+// invalid), pay exactly one external output to the deposit's sender - the single
+// script spent by all inputs of source_tx - and send it at most what source_tx
+// paid to the deposit address.
+message RefundSource {
+  // The deposit transaction, serialized.
+  bytes source_tx = 1;
+  // The previous transactions of source_tx's inputs, serialized, any order.
+  repeated bytes sender_prev_txs = 2;
 }
 
-// OwnedOutput claims a PSBT output belongs to the owner.
-message OwnedOutput {
-  uint32 output_index = 1;
-  OwnedDestination destination = 2;
+// TxInput is a UTXO of the owner.
+message TxInput {
+  // Previous transaction id as hex in the usual (explorer) order.
+  string prev_txid = 1;
+  uint32 prev_vout = 2;
+  uint32 sequence = 3;
+  // Key that spends the input; the signer derives its script.
+  Derivation derivation = 4;
+  // Satoshi of the previous output.
+  uint64 amount = 5;
+  // Serialized previous transaction; required for P2PKH on BTC, LTC, DOGE.
+  bytes prev_tx = 6;
 }
 
-// SignBitcoinLikeResponse returns a finalized transaction.
+// TxOutput pays an amount to an address or to one of the owner's addresses.
+message TxOutput {
+  uint64 amount = 1;
+  oneof to {
+    // External address; refused if it does not decode for the chain and network.
+    string address = 2;
+    // The owner's address (change, sweep target); the signer derives it.
+    Derivation owned = 3;
+  }
+}
+
+// SignBitcoinLikeResponse returns a fully signed transaction.
 message SignBitcoinLikeResponse {
-  // Fully signed raw transaction, ready to broadcast.
+  // Serialized signed transaction (with witness when any), ready to broadcast.
   bytes signed_tx = 1;
+  // Transaction id (hex, explorer order).
   string txid = 2;
+  // Inputs minus outputs, in satoshi.
+  uint64 fee = 3;
 }
 
 // ----- EVM -----
@@ -360,6 +497,68 @@ message ListProcessingWalletsResponse {
 
 // ----- Cold wallets and withdrawals (TOTP checked by the signer) -----
 
+// TOTP: RFC 6238, HMAC-SHA1, 6 digits, 30 s step, +-1 step accepted (the
+// same parameters as dv-processing today, so secrets can be migrated). A
+// time step is accepted once; after policy.totp.max_failures wrong codes the
+// key is locked for policy.totp.lockout. Errors: wrong code - PermissionDenied
+// with PolicyViolation rule "totp.invalid"; locked - "totp.locked"; replayed
+// step - "totp.replayed"; not enrolled - "totp.not_enrolled"; not confirmed -
+// "totp.not_confirmed"; EnrollTOTP after confirmation - "totp.already_confirmed".
+// FailedPrecondition means the vault is locked: retry after unlock.
+
+// EnrollTOTPRequest starts (or restarts, while unconfirmed) enrollment.
+message EnrollTOTPRequest {
+  string key_id = 1;
+  // Shown in the authenticator app next to the issuer, e.g. the store name.
+  string account_name = 2;
+}
+
+// EnrollTOTPResponse carries the secret once. Never logged, never stored by processing.
+message EnrollTOTPResponse {
+  // otpauth://totp/<issuer>:<account>?secret=<base32>&issuer=...&algorithm=SHA1&digits=6&period=30
+  bytes otpauth_uri = 1;
+}
+
+// ConfirmTOTPRequest confirms enrollment.
+message ConfirmTOTPRequest {
+  string key_id = 1;
+  bytes totp_code = 2;
+}
+
+// ConfirmTOTPResponse is empty.
+message ConfirmTOTPResponse {}
+
+// TOTPState of a key.
+enum TOTPState {
+  TOTP_STATE_UNSPECIFIED = 0;
+  // Never enrolled or reset on the signer host.
+  TOTP_STATE_NONE = 1;
+  // Enrolled, waiting for ConfirmTOTP.
+  TOTP_STATE_PENDING = 2;
+  TOTP_STATE_CONFIRMED = 3;
+}
+
+// GetTOTPStatusRequest selects a key.
+message GetTOTPStatusRequest {
+  string key_id = 1;
+}
+
+// GetTOTPStatusResponse tells the TOTP state of the key.
+message GetTOTPStatusResponse {
+  TOTPState state = 1;
+  // Set while wrong codes lock the key.
+  google.protobuf.Timestamp locked_until = 2;
+}
+
+// VerifyTOTPRequest checks one code.
+message VerifyTOTPRequest {
+  string key_id = 1;
+  bytes totp_code = 2;
+}
+
+// VerifyTOTPResponse is empty: the code is valid.
+message VerifyTOTPResponse {}
+
 // AttestColdWalletsRequest replaces the cold wallet list of one chain.
 message AttestColdWalletsRequest {
   string key_id = 1;
@@ -383,18 +582,24 @@ message ApproveWithdrawalRequest {
   Chain chain = 3;
   // EVM only: target network.
   uint64 evm_chain_id = 4;
-  // Sender derivation (hot wallet).
+  // Sender derivation (hot or processing wallet).
   Derivation from = 5;
+  // Recipient in the chain's canonical form (EVM: 0x-hex, any case).
   string destination = 6;
   // Token contract (EVM/TRC-20) or jetton master (TON); empty for the native coin.
   string token = 7;
-  // Amount in the smallest units, big-endian unsigned, at most 32 bytes.
+  // Amount in the smallest units, big-endian unsigned, at most 32 bytes. It is
+  // the most the transaction may send to the destination: a native coin refund
+  // pays the network fee from the amount, known only when the tx is built.
   bytes amount = 8;
   bytes totp_code = 9;
 }
 
-// ApproveWithdrawalResponse tells how long the approval can be used for signing
-// (re-signing with the same parameters, e.g. fee bumps, is allowed until then).
+// ApproveWithdrawalResponse tells how long the approval can be used for signing.
+// The first signature binds the approval to its transaction - the EVM nonce
+// (a fee bump replaces the tx and keeps it), the Tron txid: re-signing is
+// allowed only for the same one, so one approval can not pay out twice. Repeating ApproveWithdrawal with the
+// same request_id and parameters returns the existing approval without a code check.
 message ApproveWithdrawalResponse {
   google.protobuf.Timestamp expires_at = 1;
 }
@@ -451,6 +656,15 @@ message SignRescueEVMResponse {
 // ----- Tron -----
 
 // SignTronRequest carries Tron raw_data.
+//
+// Accepted (canonical encoding, no unknown fields, one contract, owner
+// permission, expiration within 24 h, fee_limit <= policy.tron_max_fee_limit):
+// TransferContract, TriggerSmartContract with TRC-20 transfer only,
+// AccountCreateContract, DelegateResourceContract without lock and
+// UnDelegateResourceContract (energy, bandwidth). Activation, delegation and
+// undelegation are allowed only to the owner's address (owned_destination).
+// TRX and TRC-20 transfers follow the same rules as EVM: owned destination,
+// processing wallet payout, cold wallet list, approved withdrawal (bound to the txid).
 message SignTronRequest {
   SignContext ctx = 1;
   uint32 sequence = 2;

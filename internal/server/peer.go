@@ -22,6 +22,11 @@ type Peer struct {
 	Transport string
 }
 
+const (
+	transportTCP  = "tcp"
+	transportUnix = "unix"
+)
+
 type peerKey struct{}
 
 func withPeer(ctx context.Context, p Peer) context.Context {
@@ -53,7 +58,7 @@ func tcpPeer(clients map[string]clientInfo, next http.Handler) http.Handler {
 			http.Error(w, "unknown client", http.StatusUnauthorized)
 			return
 		}
-		next.ServeHTTP(w, r.WithContext(withPeer(r.Context(), Peer{Name: c.name, Role: c.role, Transport: "tcp"})))
+		next.ServeHTTP(w, r.WithContext(withPeer(r.Context(), Peer{Name: c.name, Role: c.role, Transport: transportTCP})))
 	})
 }
 
@@ -77,7 +82,7 @@ func unixPeer(adminUIDs []uint32, next http.Handler) http.Handler {
 			http.Error(w, "peer credentials unavailable", http.StatusUnauthorized)
 			return
 		}
-		p := Peer{Name: "uid:" + strconv.FormatUint(uint64(uid), 10), Transport: "unix"}
+		p := Peer{Name: "uid:" + strconv.FormatUint(uint64(uid), 10), Transport: transportUnix}
 		if slices.Contains(adminUIDs, uid) {
 			p.Role = signerv1.Role_ROLE_ADMIN
 		}

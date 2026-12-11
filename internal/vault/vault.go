@@ -13,6 +13,7 @@
 package vault
 
 import (
+	"bytes"
 	"crypto/ed25519"
 	"crypto/rand"
 	"encoding/binary"
@@ -26,8 +27,8 @@ import (
 	"golang.org/x/crypto/argon2"
 	"golang.org/x/crypto/chacha20poly1305"
 
-	"github.com/dv-net/dv-signer/internal/attest"
 	"github.com/dv-net/dv-signer/internal/storage"
+	"github.com/dv-net/dv-signer/pkg/attest"
 )
 
 // State of the vault.
@@ -63,6 +64,10 @@ var (
 	ErrWrongPassword      = errors.New("wrong master password")
 	ErrWeakPassword       = errors.New("master password must be 12..1024 bytes")
 	ErrDecrypt            = errors.New("vault: decryption failed")
+	// ErrStaleDEK: the blob was sealed with a DEK that has been rotated away.
+	ErrStaleDEK  = errors.New("vault: data sealed with a previous data key")
+	ErrNotLocked = errors.New("lock the vault first")
+	ErrBusy      = errors.New("a vault key rotation is in progress")
 )
 
 const (
@@ -77,7 +82,12 @@ const (
 
 	dekAADDomain      = "dv-signer/vault/dek/v1"
 	identityAADDomain = "dv-signer/vault/identity/v1"
+	indexKeyAADDomain = "dv-signer/vault/index-key/v1"
 	sealAADDomain     = "dv-signer/seal/v1"
+
+	// Seal blob: blobVersion || dek_id (8) || nonce || ciphertext.
+	blobVersion = 1
+	dekIDSize   = 8
 )
 
 // Params are Argon2id parameters.
@@ -112,10 +122,13 @@ type kdf struct {
 }
 
 type header struct {
-	Version        int       `json:"version"`
-	KDF            kdf       `json:"kdf"`
-	DEK            []byte    `json:"dek"`      // nonce || ciphertext under KEK
-	Identity       []byte    `json:"identity"` // nonce || ciphertext under DEK
+	Version int    `json:"version"`
+	KDF     kdf    `json:"kdf"`
+	DEK     []byte `json:"dek"` // nonce || ciphertext under KEK
+	// DEKID identifies the current DEK; every Seal blob carries it.
+	DEKID          []byte    `json:"dek_id"`
+	Identity       []byte    `json:"identity"`  // nonce || ciphertext under DEK
+	IndexKey       []byte    `json:"index_key"` // nonce || ciphertext under DEK; KeyedHash key
 	IdentityPublic []byte    `json:"identity_public"`
 	CreatedAt      time.Time `json:"created_at"`
 }
@@ -134,6 +147,8 @@ type Vault struct {
 	hdr      *header                // nil when uninitialized
 	dek      *memguard.LockedBuffer // nil when locked
 	identity *memguard.LockedBuffer // Ed25519 seed, nil when locked
+	indexKey *memguard.LockedBuffer // KeyedHash key, nil when locked
+	rotating bool                   // RotateDEK in progress: Unlock and ChangePassword wait
 }
 
 // New loads the vault header; the vault starts locked (or uninitialized).
@@ -167,6 +182,9 @@ func New(db *storage.DB, opts Options) (*Vault, error) {
 	}
 	if len(h.IdentityPublic) != ed25519.PublicKeySize {
 		return nil, errors.New("vault header: bad identity public key")
+	}
+	if len(h.DEKID) != dekIDSize || len(h.IndexKey) == 0 {
+		return nil, errors.New("vault header: missing dek_id or index_key (created by an older pre-release build: re-init the vault)")
 	}
 	v.hdr = &h
 	return v, nil
@@ -212,45 +230,54 @@ func (v *Vault) Init(password []byte) (string, error) {
 	}
 
 	dek := memguard.NewBufferRandom(keySize)
+	index := memguard.NewBufferRandom(keySize)
 	idPub, idPriv, err := ed25519.GenerateKey(rand.Reader)
 	if err != nil {
 		dek.Destroy()
+		index.Destroy()
 		return "", fmt.Errorf("generate identity key: %w", err)
 	}
 	identity := memguard.NewBufferFromBytes(idPriv.Seed()) // wipes the source slice
 	clear(idPriv)
 
-	k, err := newKDF(v.opts.InitParams)
-	if err != nil {
+	fail := func(err error) (string, error) {
 		dek.Destroy()
+		index.Destroy()
 		identity.Destroy()
 		return "", err
+	}
+
+	k, err := newKDF(v.opts.InitParams)
+	if err != nil {
+		return fail(err)
+	}
+	dekID, err := newDEKID()
+	if err != nil {
+		return fail(err)
 	}
 
 	h := &header{
 		Version:        headerVersion,
 		KDF:            k,
+		DEKID:          dekID,
 		IdentityPublic: idPub,
 		CreatedAt:      v.opts.Now().UTC(),
 	}
 	if h.DEK, err = wrapDEK(password, k, dek.Bytes()); err != nil {
-		dek.Destroy()
-		identity.Destroy()
-		return "", err
+		return fail(err)
 	}
 	if h.Identity, err = seal(dek.Bytes(), []byte(identityAADDomain), identity.Bytes()); err != nil {
-		dek.Destroy()
-		identity.Destroy()
-		return "", err
+		return fail(err)
+	}
+	if h.IndexKey, err = seal(dek.Bytes(), []byte(indexKeyAADDomain), index.Bytes()); err != nil {
+		return fail(err)
 	}
 
 	if err := v.writeHeader(h); err != nil {
-		dek.Destroy()
-		identity.Destroy()
-		return "", err
+		return fail(err)
 	}
 
-	v.hdr, v.dek, v.identity = h, dek, identity
+	v.hdr, v.dek, v.identity, v.indexKey = h, dek, identity, index
 	return attest.Fingerprint(idPub), nil
 }
 
@@ -265,6 +292,9 @@ func (v *Vault) Unlock(password []byte) (attemptsLeft int, err error) {
 	}
 	if v.dek != nil {
 		return v.opts.MaxUnlockAttempts, nil
+	}
+	if v.rotating {
+		return 0, ErrBusy
 	}
 	if !v.cooldownUntil().IsZero() {
 		return 0, ErrCooldown
@@ -286,13 +316,22 @@ func (v *Vault) Unlock(password []byte) (attemptsLeft int, err error) {
 	}
 	identity := memguard.NewBufferFromBytes(seed)
 
+	idx, err := open(dek.Bytes(), []byte(indexKeyAADDomain), v.hdr.IndexKey)
+	if err != nil {
+		dek.Destroy()
+		identity.Destroy()
+		return 0, fmt.Errorf("open index key: %w", err)
+	}
+	index := memguard.NewBufferFromBytes(idx)
+
 	if err := v.writeUnlockState(unlockState{}); err != nil {
 		dek.Destroy()
 		identity.Destroy()
+		index.Destroy()
 		return 0, err
 	}
 
-	v.dek, v.identity = dek, identity
+	v.dek, v.identity, v.indexKey = dek, identity, index
 	return v.opts.MaxUnlockAttempts, nil
 }
 
@@ -312,12 +351,28 @@ func (v *Vault) lockLocked() {
 		v.identity.Destroy()
 		v.identity = nil
 	}
+	if v.indexKey != nil {
+		v.indexKey.Destroy()
+		v.indexKey = nil
+	}
 }
 
 // ChangePassword re-wraps the DEK under a new password with fresh salt and the
 // current InitParams. A wrong old password counts as a failed unlock attempt.
-// Works in locked and unlocked state; the state does not change.
+// Works in locked and unlocked state; the state does not change. The DEK
+// stays the same; use RotateDEK when the password may have leaked.
+// The database is compacted afterwards so the old header leaves its files.
 func (v *Vault) ChangePassword(oldPassword, newPassword []byte) (attemptsLeft int, err error) {
+	if attemptsLeft, err = v.changePassword(oldPassword, newPassword); err != nil {
+		return attemptsLeft, err
+	}
+	if err := v.db.Compact(); err != nil {
+		return attemptsLeft, fmt.Errorf("password changed, but compaction failed: %w", err)
+	}
+	return attemptsLeft, nil
+}
+
+func (v *Vault) changePassword(oldPassword, newPassword []byte) (int, error) {
 	if err := checkPassword(newPassword); err != nil {
 		return 0, err
 	}
@@ -327,6 +382,9 @@ func (v *Vault) ChangePassword(oldPassword, newPassword []byte) (attemptsLeft in
 
 	if v.hdr == nil {
 		return 0, ErrUninitialized
+	}
+	if v.rotating {
+		return 0, ErrBusy
 	}
 	if !v.cooldownUntil().IsZero() {
 		return 0, ErrCooldown
@@ -363,6 +421,31 @@ func (v *Vault) ChangePassword(oldPassword, newPassword []byte) (attemptsLeft in
 	return v.opts.MaxUnlockAttempts, nil
 }
 
+// VerifyPassword checks the master password of an unlocked vault (repeated
+// for ExportMnemonic: access to the admin socket alone is not enough). A wrong
+// password counts as a failed unlock attempt; the cooldown blocks it too.
+func (v *Vault) VerifyPassword(password []byte) error {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+
+	if v.dek == nil {
+		return v.lockedErr()
+	}
+	if !v.cooldownUntil().IsZero() {
+		return ErrCooldown
+	}
+	dek, err := unwrapDEK(password, v.hdr.KDF, v.hdr.DEK)
+	if err != nil {
+		left, ferr := v.recordFailure()
+		if ferr != nil {
+			return ferr
+		}
+		return fmt.Errorf("%w (%d attempts left before cooldown)", ErrWrongPassword, left)
+	}
+	dek.Destroy()
+	return v.writeUnlockState(unlockState{})
+}
+
 // SignIdentity signs msg with the identity key (attestations of account
 // public keys and cold wallet lists). Requires an unlocked vault.
 func (v *Vault) SignIdentity(msg []byte) ([]byte, error) {
@@ -379,14 +462,14 @@ func (v *Vault) SignIdentity(msg []byte) ([]byte, error) {
 
 // Seal encrypts plaintext under the DEK. context binds the ciphertext to its
 // place (e.g. "key\x00<key_id>"): opening it under another context fails.
-// Returns nonce || ciphertext.
+// Returns blobVersion || dek_id || nonce || ciphertext.
 func (v *Vault) Seal(context, plaintext []byte) ([]byte, error) {
 	v.mu.RLock()
 	defer v.mu.RUnlock()
 	if v.dek == nil {
 		return nil, v.lockedErr()
 	}
-	return seal(v.dek.Bytes(), sealAAD(context), plaintext)
+	return sealBlob(v.dek.Bytes(), v.hdr.DEKID, context, plaintext)
 }
 
 // Open decrypts a Seal result. The caller must zero the plaintext.
@@ -396,7 +479,165 @@ func (v *Vault) Open(context, blob []byte) ([]byte, error) {
 	if v.dek == nil {
 		return nil, v.lockedErr()
 	}
-	return open(v.dek.Bytes(), sealAAD(context), blob)
+	return openBlob(v.dek.Bytes(), v.hdr.DEKID, context, blob)
+}
+
+// CheckCurrent reports ErrStaleDEK when blob was not sealed with the DEK of
+// the vault header as seen by tx. Callers that seal outside a transaction and
+// store inside one (CreateKey) use it so a DEK rotation committed in between
+// can not leave a record nobody can open.
+func CheckCurrent(tx *storage.Txn, blob []byte) error {
+	raw, err := tx.Get(storage.KeyVaultHeader)
+	if err != nil {
+		return fmt.Errorf("read vault header: %w", err)
+	}
+	var h header
+	if err := json.Unmarshal(raw, &h); err != nil {
+		return fmt.Errorf("decode vault header: %w", err)
+	}
+	if len(blob) < 1+dekIDSize || blob[0] != blobVersion || !bytes.Equal(blob[1:1+dekIDSize], h.DEKID) {
+		return ErrStaleDEK
+	}
+	return nil
+}
+
+// Rewrap re-encrypts one Seal blob from the old DEK to the new one (same context).
+type Rewrap func(context, blob []byte) ([]byte, error)
+
+// RotateDEK replaces the DEK and the master password: it generates a new DEK,
+// re-encrypts the identity key, the index key and every sealed record
+// (reencrypt walks the records and calls rewrap) and writes the new header,
+// all in one transaction. Afterwards neither the old password nor any copy
+// of the database made before can decrypt what is stored now.
+//
+// The vault must be locked: nothing seals or signs during the rotation. The
+// identity key and the index key keep their values (attestations and the
+// dedup index stay valid). Returns the number of re-encrypted records.
+// The database is compacted afterwards.
+func (v *Vault) RotateDEK(oldPassword, newPassword []byte, reencrypt func(tx *storage.Txn, rewrap Rewrap) (int, error)) (attemptsLeft, records int, err error) {
+	if err := checkPassword(newPassword); err != nil {
+		return 0, 0, err
+	}
+	if reencrypt == nil {
+		return 0, 0, errors.New("vault: RotateDEK needs a re-encryption function")
+	}
+
+	v.mu.Lock()
+	switch {
+	case v.hdr == nil:
+		v.mu.Unlock()
+		return 0, 0, ErrUninitialized
+	case v.rotating:
+		v.mu.Unlock()
+		return 0, 0, ErrBusy
+	case v.dek != nil:
+		v.mu.Unlock()
+		return 0, 0, ErrNotLocked
+	case !v.cooldownUntil().IsZero():
+		v.mu.Unlock()
+		return 0, 0, ErrCooldown
+	}
+	oldDEK, err := unwrapDEK(oldPassword, v.hdr.KDF, v.hdr.DEK)
+	if err != nil {
+		left, ferr := v.recordFailure()
+		v.mu.Unlock()
+		if ferr != nil {
+			return 0, 0, ferr
+		}
+		return left, 0, ErrWrongPassword
+	}
+	base := *v.hdr
+	baseRaw, err := v.db.Get(storage.KeyVaultHeader)
+	if err != nil {
+		v.mu.Unlock()
+		oldDEK.Destroy()
+		return 0, 0, err
+	}
+	// Do not hold mu across the storage transaction (lock order is storage, then vault);
+	// the flag keeps Unlock and ChangePassword out meanwhile.
+	v.rotating = true
+	v.mu.Unlock()
+	defer func() {
+		v.mu.Lock()
+		v.rotating = false
+		v.mu.Unlock()
+	}()
+	defer oldDEK.Destroy()
+
+	newDEK := memguard.NewBufferRandom(keySize)
+	defer newDEK.Destroy()
+	dekID, err := newDEKID()
+	if err != nil {
+		return 0, 0, err
+	}
+	k, err := newKDF(v.opts.InitParams)
+	if err != nil {
+		return 0, 0, err
+	}
+
+	h := base
+	h.KDF, h.DEKID = k, dekID
+	if h.DEK, err = wrapDEK(newPassword, k, newDEK.Bytes()); err != nil {
+		return 0, 0, err
+	}
+	for _, f := range []struct {
+		dst    *[]byte
+		src    []byte
+		domain string
+	}{{&h.Identity, base.Identity, identityAADDomain}, {&h.IndexKey, base.IndexKey, indexKeyAADDomain}} {
+		pt, err := open(oldDEK.Bytes(), []byte(f.domain), f.src)
+		if err != nil {
+			return 0, 0, fmt.Errorf("open %s: %w", f.domain, err)
+		}
+		*f.dst, err = seal(newDEK.Bytes(), []byte(f.domain), pt)
+		clear(pt)
+		if err != nil {
+			return 0, 0, err
+		}
+	}
+	newRaw, err := json.Marshal(&h)
+	if err != nil {
+		return 0, 0, err
+	}
+	resetRaw, _ := json.Marshal(unlockState{})
+
+	rewrap := func(context, blob []byte) ([]byte, error) {
+		pt, err := openBlob(oldDEK.Bytes(), base.DEKID, context, blob)
+		if err != nil {
+			return nil, err
+		}
+		defer clear(pt)
+		return sealBlob(newDEK.Bytes(), dekID, context, pt)
+	}
+
+	err = v.db.Update(func(tx *storage.Txn) error {
+		cur, err := tx.Get(storage.KeyVaultHeader)
+		if err != nil {
+			return err
+		}
+		if !bytes.Equal(cur, baseRaw) {
+			return errors.New("vault header changed during rotation")
+		}
+		if records, err = reencrypt(tx, rewrap); err != nil {
+			return fmt.Errorf("re-encrypt records: %w", err)
+		}
+		if err := tx.Set(storage.KeyVaultHeader, newRaw); err != nil {
+			return err
+		}
+		return tx.Set(storage.KeyUnlockState, resetRaw)
+	})
+	if err != nil {
+		return 0, 0, err
+	}
+
+	v.mu.Lock()
+	v.hdr = &h
+	v.mu.Unlock()
+
+	if err := v.db.Compact(); err != nil {
+		return v.opts.MaxUnlockAttempts, records, fmt.Errorf("key rotated, but compaction failed: %w", err)
+	}
+	return v.opts.MaxUnlockAttempts, records, nil
 }
 
 // Close locks the vault. Call memguard.Purge on process exit as well.
@@ -530,11 +771,41 @@ func unwrapDEK(password []byte, k kdf, wrapped []byte) (*memguard.LockedBuffer, 
 	return memguard.NewBufferFromBytes(dek), nil // wipes dek
 }
 
-func sealAAD(context []byte) []byte {
-	b := make([]byte, 0, len(sealAADDomain)+1+len(context))
+func sealAAD(dekID, context []byte) []byte {
+	b := make([]byte, 0, len(sealAADDomain)+1+len(dekID)+len(context))
 	b = append(b, sealAADDomain...)
 	b = append(b, 0)
+	b = append(b, dekID...)
 	return append(b, context...)
+}
+
+func sealBlob(dek, dekID, context, plaintext []byte) ([]byte, error) {
+	ct, err := seal(dek, sealAAD(dekID, context), plaintext)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]byte, 0, 1+len(dekID)+len(ct))
+	out = append(out, blobVersion)
+	out = append(out, dekID...)
+	return append(out, ct...), nil
+}
+
+func openBlob(dek, dekID, context, blob []byte) ([]byte, error) {
+	if len(blob) < 1+dekIDSize || blob[0] != blobVersion {
+		return nil, ErrDecrypt
+	}
+	if !bytes.Equal(blob[1:1+dekIDSize], dekID) {
+		return nil, ErrStaleDEK
+	}
+	return open(dek, sealAAD(dekID, context), blob[1+dekIDSize:])
+}
+
+func newDEKID() ([]byte, error) {
+	id := make([]byte, dekIDSize)
+	if _, err := rand.Read(id); err != nil {
+		return nil, fmt.Errorf("dek id: %w", err)
+	}
+	return id, nil
 }
 
 func seal(key, aad, plaintext []byte) ([]byte, error) {

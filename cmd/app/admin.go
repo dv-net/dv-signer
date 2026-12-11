@@ -17,6 +17,7 @@ import (
 	signerv1 "github.com/dv-net/dv-signer/api/signer/v1"
 	"github.com/dv-net/dv-signer/api/signer/v1/signerv1connect"
 	"github.com/dv-net/dv-signer/internal/hardening"
+	"github.com/dv-net/dv-signer/pkg/attest"
 )
 
 const defaultAdminSocket = "/run/dv-signer/admin.sock"
@@ -46,8 +47,26 @@ func adminCMD() *cli.Command {
 			{Name: "init", Usage: "create a new vault (asks for a new master password twice)", Action: adminAction(adminInit)},
 			{Name: "unlock", Usage: "unlock the vault (asks for the master password)", Action: adminAction(adminUnlock)},
 			{Name: "lock", Usage: "wipe keys from memory; signing stops until unlock", Action: adminAction(adminLock)},
-			{Name: "change-password", Usage: "re-wrap the vault key with a new master password", Action: adminAction(adminChangePassword)},
+			{
+				Name:  "change-password",
+				Usage: "change the master password (--rotate-dek: also replace the data key, use it if the password may have leaked)",
+				Flags: []cli.Flag{&cli.BoolFlag{
+					Name: "rotate-dek",
+					Usage: "replace the data key and re-encrypt every stored secret; " +
+						"the vault is locked for the rotation and unlocked again with the new password",
+				}},
+				Action: adminAction(adminChangePassword),
+			},
 			{Name: "backup", Usage: "write an encrypted checkpoint into storage.backup_dir", Action: adminAction(adminBackup)},
+			{
+				Name:      "reset-totp",
+				Usage:     "delete the TOTP of a key (lost phone); the owner enrolls again through processing",
+				ArgsUsage: "<key_id>",
+				Action:    adminAction(adminResetTOTP),
+			},
+			importOwnersCMD(),
+			listKeysCMD(),
+			exportMnemonicCMD(),
 		},
 	}
 }
@@ -96,6 +115,10 @@ func adminStatus(ctx context.Context, cl *cli.Command) error {
 		return err
 	}
 	fmt.Printf("vault:   %s\nversion: %s\n", stateName(resp.Msg.State), resp.Msg.Version)
+	if len(resp.Msg.IdentityPublicKey) > 0 {
+		fmt.Printf("identity public key:  %x\nidentity fingerprint: %s\n",
+			resp.Msg.IdentityPublicKey, attest.Fingerprint(resp.Msg.IdentityPublicKey))
+	}
 	if resp.Msg.CooldownUntil != nil {
 		fmt.Printf("cooldown until: %s\n", resp.Msg.CooldownUntil.AsTime().Local().Format(time.RFC3339))
 	}
@@ -114,7 +137,8 @@ func adminInit(ctx context.Context, cl *cli.Command) error {
 		return err
 	}
 	fmt.Printf("vault initialized and unlocked\nidentity fingerprint: %s\n", resp.Msg.IdentityFingerprint)
-	fmt.Println("pin this fingerprint in the dv-processing config; keep the master password offline")
+	fmt.Println("put the identity public key (dv-signer admin status) in the dv-processing config as signer.identity_public_key,")
+	fmt.Println("checking it against this fingerprint; keep the master password offline")
 	return nil
 }
 
@@ -157,13 +181,58 @@ func adminChangePassword(ctx context.Context, cl *cli.Command) error {
 	}
 	defer clear(newPw)
 
-	if _, err := dialAdmin(cl).admin.ChangeMasterPassword(ctx, connect.NewRequest(&signerv1.ChangeMasterPasswordRequest{
-		OldPassword: oldPw,
-		NewPassword: newPw,
-	})); err != nil {
+	c := dialAdmin(cl)
+	if !cl.Bool("rotate-dek") {
+		if _, err := c.admin.ChangeMasterPassword(ctx, connect.NewRequest(&signerv1.ChangeMasterPasswordRequest{
+			OldPassword: oldPw,
+			NewPassword: newPw,
+		})); err != nil {
+			return err
+		}
+		fmt.Println("master password changed")
+		fmt.Println("note: the data key is the same; if the old password may have leaked, run again with --rotate-dek")
+		return nil
+	}
+
+	// The rotation needs a locked vault: lock it and unlock again afterwards.
+	st, err := c.signer.Status(ctx, connect.NewRequest(&signerv1.StatusRequest{}))
+	if err != nil {
 		return err
 	}
-	fmt.Println("master password changed")
+	wasUnlocked := st.Msg.State == signerv1.VaultState_VAULT_STATE_UNLOCKED
+	if wasUnlocked {
+		if _, err := c.admin.Lock(ctx, connect.NewRequest(&signerv1.LockRequest{})); err != nil {
+			return err
+		}
+		fmt.Println("vault locked for the rotation")
+	}
+
+	resp, err := c.admin.ChangeMasterPassword(ctx, connect.NewRequest(&signerv1.ChangeMasterPasswordRequest{
+		OldPassword: oldPw,
+		NewPassword: newPw,
+		RotateDek:   true,
+	}))
+	if err != nil {
+		if wasUnlocked {
+			return &cliError{msg: describeAdminError(err, cl.String("socket")) +
+				"\nnothing was changed; the vault is LOCKED: unlock it with the current (old) password"}
+		}
+		return err
+	}
+	fmt.Printf("data key rotated, %d records re-encrypted, master password changed\n", resp.Msg.RecordsReencrypted)
+
+	if wasUnlocked {
+		u, err := c.admin.Unlock(ctx, connect.NewRequest(&signerv1.UnlockRequest{MasterPassword: newPw}))
+		if err != nil {
+			return &cliError{msg: "rotation done, but unlock failed: " + describeAdminError(err, cl.String("socket")) +
+				"\nrun `dv-signer admin unlock` with the NEW password"}
+		}
+		if u.Msg.State != signerv1.VaultState_VAULT_STATE_UNLOCKED {
+			return errors.New("rotation done, but the vault did not unlock; run `dv-signer admin unlock` with the NEW password")
+		}
+		fmt.Println("vault unlocked with the new password")
+	}
+	fmt.Println("destroy every backup made before now: with the old password it still opens the old data")
 	return nil
 }
 
@@ -174,6 +243,18 @@ func adminBackup(ctx context.Context, cl *cli.Command) error {
 	}
 	fmt.Printf("backup written to %s\n", resp.Msg.Path)
 	fmt.Println("it is encrypted; restoring it also needs the master password")
+	return nil
+}
+
+func adminResetTOTP(ctx context.Context, cl *cli.Command) error {
+	keyID := cl.Args().First()
+	if keyID == "" || cl.Args().Len() != 1 {
+		return errors.New("usage: dv-signer admin reset-totp <key_id>")
+	}
+	if _, err := dialAdmin(cl).admin.ResetTOTP(ctx, connect.NewRequest(&signerv1.ResetTOTPRequest{KeyId: keyID})); err != nil {
+		return err
+	}
+	fmt.Printf("TOTP of %s deleted; withdrawals and cold list changes are blocked until the owner enrolls again\n", keyID)
 	return nil
 }
 

@@ -11,19 +11,31 @@ import (
 	"github.com/btcsuite/btcd/btcutil/base58"
 	"github.com/btcsuite/btcd/chaincfg"
 	"github.com/btcsuite/btcd/txscript"
+	"github.com/btcsuite/btcd/wire"
 	"golang.org/x/crypto/sha3"
 )
 
 // Address version bytes, copied from the libraries walletsdk uses
 // (btcd, ltcd, bchd chaincfg and dv-processing pkg/chainparams for Dogecoin).
 var (
-	btcMain = addrParams(0x00, 0x05, "bc")
-	btcTest = addrParams(0x6f, 0xc4, "tb")
-	ltcMain = addrParams(0x30, 0x32, "ltc")
-	ltcTest = addrParams(0x6f, 0x3a, "tltc")
-	dogMain = addrParams(0x1e, 0x16, "")
-	dogTest = addrParams(0x71, 0xc4, "")
+	btcMain = addrParams(0, 0x00, 0x05, "bc")
+	btcTest = addrParams(0, 0x6f, 0xc4, "tb")
+	ltcMain = addrParams(0xdbb6c0fb, 0x30, 0x32, "ltc")
+	ltcTest = addrParams(0xf1c8d2fd, 0x6f, 0x3a, "tltc")
+	dogMain = addrParams(0xc0c0c0c0, 0x1e, 0x16, "")
+	dogTest = addrParams(0xdcb7c1fc, 0x71, 0xc4, "")
 )
+
+// btcutil.DecodeAddress recognizes bech32 only for networks registered in
+// chaincfg (bitcoin's are registered by chaincfg itself). Litecoin and
+// Dogecoin are registered here under their network magic.
+func init() {
+	for _, p := range []*chaincfg.Params{ltcMain, ltcTest, dogMain, dogTest} {
+		if err := chaincfg.Register(p); err != nil {
+			panic("derive: register chain params: " + err.Error())
+		}
+	}
+}
 
 const (
 	cashAddrMainPrefix = "bitcoincash"
@@ -31,8 +43,8 @@ const (
 	tronAddressPrefix  = 0x41
 )
 
-func addrParams(pkh, sh byte, hrp string) *chaincfg.Params {
-	return &chaincfg.Params{PubKeyHashAddrID: pkh, ScriptHashAddrID: sh, Bech32HRPSegwit: hrp}
+func addrParams(magic wire.BitcoinNet, pkh, sh byte, hrp string) *chaincfg.Params {
+	return &chaincfg.Params{Net: magic, PubKeyHashAddrID: pkh, ScriptHashAddrID: sh, Bech32HRPSegwit: hrp}
 }
 
 // Address encodes a compressed secp256k1 public key (33 bytes) as the address
@@ -135,29 +147,9 @@ func ethAddress(pub *btcec.PublicKey) []byte {
 
 const cashAddrCharset = "qpzry9x8gf2tvdw0s3jn54khce6mua7l"
 
-// cashAddrP2PKH encodes a P2PKH CashAddr payload (version byte 0: type 0, 160-bit hash)
+// cashAddrP2PKH encodes a P2PKH CashAddr (version byte 0: type 0, 160-bit hash)
 // and returns it without the "prefix:" part.
-func cashAddrP2PKH(prefix string, hash160 []byte) string {
-	payload := convertBits(append([]byte{0x00}, hash160...), 8, 5)
-
-	values := make([]byte, 0, len(prefix)+1+len(payload)+8)
-	for i := range len(prefix) {
-		values = append(values, prefix[i]&0x1f)
-	}
-	values = append(values, 0)
-	values = append(values, payload...)
-	values = append(values, make([]byte, 8)...)
-	mod := cashAddrPolymod(values)
-
-	out := make([]byte, 0, len(payload)+8)
-	for _, v := range payload {
-		out = append(out, cashAddrCharset[v])
-	}
-	for i := range 8 {
-		out = append(out, cashAddrCharset[(mod>>(5*(7-uint(i))))&0x1f])
-	}
-	return string(out)
-}
+func cashAddrP2PKH(prefix string, hash160 []byte) string { return cashAddr(prefix, 0x00, hash160) }
 
 func cashAddrPolymod(values []byte) uint64 {
 	c := uint64(1)

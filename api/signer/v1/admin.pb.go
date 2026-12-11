@@ -312,11 +312,17 @@ func (*LockResponse) Descriptor() ([]byte, []int) {
 	return file_signer_v1_admin_proto_rawDescGZIP(), []int{5}
 }
 
-// ChangeMasterPasswordRequest re-wraps DEK.
+// ChangeMasterPasswordRequest re-wraps the DEK under a new password.
 type ChangeMasterPasswordRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	OldPassword   []byte                 `protobuf:"bytes,1,opt,name=old_password,json=oldPassword,proto3" json:"old_password,omitempty"`
-	NewPassword   []byte                 `protobuf:"bytes,2,opt,name=new_password,json=newPassword,proto3" json:"new_password,omitempty"`
+	state       protoimpl.MessageState `protogen:"open.v1"`
+	OldPassword []byte                 `protobuf:"bytes,1,opt,name=old_password,json=oldPassword,proto3" json:"old_password,omitempty"`
+	NewPassword []byte                 `protobuf:"bytes,2,opt,name=new_password,json=newPassword,proto3" json:"new_password,omitempty"`
+	// Also replace the DEK and re-encrypt every stored secret in one
+	// transaction. Use it when the password may have leaked: without it the DEK
+	// stays the same, so the old password plus any copy of the database
+	// (including old backups) still decrypts everything. Requires a locked
+	// vault (FailedPrecondition otherwise).
+	RotateDek     bool `protobuf:"varint,3,opt,name=rotate_dek,json=rotateDek,proto3" json:"rotate_dek,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -365,11 +371,21 @@ func (x *ChangeMasterPasswordRequest) GetNewPassword() []byte {
 	return nil
 }
 
-// ChangeMasterPasswordResponse is empty.
+func (x *ChangeMasterPasswordRequest) GetRotateDek() bool {
+	if x != nil {
+		return x.RotateDek
+	}
+	return false
+}
+
+// ChangeMasterPasswordResponse reports what was done.
 type ChangeMasterPasswordResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state      protoimpl.MessageState `protogen:"open.v1"`
+	DekRotated bool                   `protobuf:"varint,1,opt,name=dek_rotated,json=dekRotated,proto3" json:"dek_rotated,omitempty"`
+	// Records re-encrypted by the DEK rotation.
+	RecordsReencrypted uint32 `protobuf:"varint,2,opt,name=records_reencrypted,json=recordsReencrypted,proto3" json:"records_reencrypted,omitempty"`
+	unknownFields      protoimpl.UnknownFields
+	sizeCache          protoimpl.SizeCache
 }
 
 func (x *ChangeMasterPasswordResponse) Reset() {
@@ -400,6 +416,20 @@ func (x *ChangeMasterPasswordResponse) ProtoReflect() protoreflect.Message {
 // Deprecated: Use ChangeMasterPasswordResponse.ProtoReflect.Descriptor instead.
 func (*ChangeMasterPasswordResponse) Descriptor() ([]byte, []int) {
 	return file_signer_v1_admin_proto_rawDescGZIP(), []int{7}
+}
+
+func (x *ChangeMasterPasswordResponse) GetDekRotated() bool {
+	if x != nil {
+		return x.DekRotated
+	}
+	return false
+}
+
+func (x *ChangeMasterPasswordResponse) GetRecordsReencrypted() uint32 {
+	if x != nil {
+		return x.RecordsReencrypted
+	}
+	return 0
 }
 
 // BackupRequest is empty.
@@ -608,11 +638,13 @@ func (x *ExportMnemonicResponse) GetMasterFingerprint() string {
 	return ""
 }
 
-// ListKeysRequest pages through keys.
+// ListKeysRequest pages through keys, ordered by key_id.
 type ListKeysRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	PageSize      uint32                 `protobuf:"varint,1,opt,name=page_size,json=pageSize,proto3" json:"page_size,omitempty"`
-	PageToken     string                 `protobuf:"bytes,2,opt,name=page_token,json=pageToken,proto3" json:"page_token,omitempty"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Default 100, at most 1000.
+	PageSize uint32 `protobuf:"varint,1,opt,name=page_size,json=pageSize,proto3" json:"page_size,omitempty"`
+	// next_page_token of the previous page; empty for the first page.
+	PageToken     string `protobuf:"bytes,2,opt,name=page_token,json=pageToken,proto3" json:"page_token,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -722,7 +754,9 @@ type KeyInfo struct {
 	MasterFingerprint string                 `protobuf:"bytes,3,opt,name=master_fingerprint,json=masterFingerprint,proto3" json:"master_fingerprint,omitempty"`
 	CreatedAt         *timestamppb.Timestamp `protobuf:"bytes,4,opt,name=created_at,json=createdAt,proto3" json:"created_at,omitempty"`
 	// Last ExportMnemonic of this key; unset if never exported.
-	ExportedAt    *timestamppb.Timestamp `protobuf:"bytes,5,opt,name=exported_at,json=exportedAt,proto3" json:"exported_at,omitempty"`
+	ExportedAt *timestamppb.Timestamp `protobuf:"bytes,5,opt,name=exported_at,json=exportedAt,proto3" json:"exported_at,omitempty"`
+	// dv-processing owners.id (CreateKeyRequest.owner_ref, ImportOwnerRequest.owner_ref).
+	OwnerRef      string `protobuf:"bytes,6,opt,name=owner_ref,json=ownerRef,proto3" json:"owner_ref,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -792,29 +826,48 @@ func (x *KeyInfo) GetExportedAt() *timestamppb.Timestamp {
 	return nil
 }
 
-// SetKeyLimitsRequest replaces limits of a key.
-type SetKeyLimitsRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	KeyId         string                 `protobuf:"bytes,1,opt,name=key_id,json=keyId,proto3" json:"key_id,omitempty"`
-	Limits        []*AssetLimit          `protobuf:"bytes,2,rep,name=limits,proto3" json:"limits,omitempty"`
+func (x *KeyInfo) GetOwnerRef() string {
+	if x != nil {
+		return x.OwnerRef
+	}
+	return ""
+}
+
+// ImportOwnerRequest is one owner of dv-processing. Secrets are decrypted by
+// the CLI; they are zeroed after use and never logged.
+type ImportOwnerRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// owners.id in dv-processing.
+	OwnerRef string `protobuf:"bytes,1,opt,name=owner_ref,json=ownerRef,proto3" json:"owner_ref,omitempty"`
+	// Kept byte for byte (no normalization), so existing addresses stay valid.
+	Mnemonic   []byte `protobuf:"bytes,2,opt,name=mnemonic,proto3" json:"mnemonic,omitempty"`
+	Passphrase []byte `protobuf:"bytes,3,opt,name=passphrase,proto3" json:"passphrase,omitempty"`
+	// Raw secret of a CONFIRMED authenticator; empty when there is none.
+	TotpSecret []byte `protobuf:"bytes,4,opt,name=totp_secret,json=totpSecret,proto3" json:"totp_secret,omitempty"`
+	// At most 1000 per request. All are verified; the ones with processing set
+	// become write-once processing wallet bindings.
+	Wallets []*MigratedWallet `protobuf:"bytes,5,rep,name=wallets,proto3" json:"wallets,omitempty"`
+	// Attested as is: version 1, active immediately.
+	ColdWallets   []*MigratedColdWallets `protobuf:"bytes,6,rep,name=cold_wallets,json=coldWallets,proto3" json:"cold_wallets,omitempty"`
+	VerifyOnly    bool                   `protobuf:"varint,7,opt,name=verify_only,json=verifyOnly,proto3" json:"verify_only,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
-func (x *SetKeyLimitsRequest) Reset() {
-	*x = SetKeyLimitsRequest{}
+func (x *ImportOwnerRequest) Reset() {
+	*x = ImportOwnerRequest{}
 	mi := &file_signer_v1_admin_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *SetKeyLimitsRequest) String() string {
+func (x *ImportOwnerRequest) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*SetKeyLimitsRequest) ProtoMessage() {}
+func (*ImportOwnerRequest) ProtoMessage() {}
 
-func (x *SetKeyLimitsRequest) ProtoReflect() protoreflect.Message {
+func (x *ImportOwnerRequest) ProtoReflect() protoreflect.Message {
 	mi := &file_signer_v1_admin_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -826,51 +879,86 @@ func (x *SetKeyLimitsRequest) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use SetKeyLimitsRequest.ProtoReflect.Descriptor instead.
-func (*SetKeyLimitsRequest) Descriptor() ([]byte, []int) {
+// Deprecated: Use ImportOwnerRequest.ProtoReflect.Descriptor instead.
+func (*ImportOwnerRequest) Descriptor() ([]byte, []int) {
 	return file_signer_v1_admin_proto_rawDescGZIP(), []int{15}
 }
 
-func (x *SetKeyLimitsRequest) GetKeyId() string {
+func (x *ImportOwnerRequest) GetOwnerRef() string {
 	if x != nil {
-		return x.KeyId
+		return x.OwnerRef
 	}
 	return ""
 }
 
-func (x *SetKeyLimitsRequest) GetLimits() []*AssetLimit {
+func (x *ImportOwnerRequest) GetMnemonic() []byte {
 	if x != nil {
-		return x.Limits
+		return x.Mnemonic
 	}
 	return nil
 }
 
-// AssetLimit limits withdrawals of one asset.
-type AssetLimit struct {
-	state protoimpl.MessageState `protogen:"open.v1"`
-	// Asset id, same keys as policy.external.max_per_tx (e.g. "btc", "usdt_tron").
-	Asset string `protobuf:"bytes,1,opt,name=asset,proto3" json:"asset,omitempty"`
-	// Decimal strings in asset units.
-	MaxPerTx      string `protobuf:"bytes,2,opt,name=max_per_tx,json=maxPerTx,proto3" json:"max_per_tx,omitempty"`
-	MaxPerDay     string `protobuf:"bytes,3,opt,name=max_per_day,json=maxPerDay,proto3" json:"max_per_day,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+func (x *ImportOwnerRequest) GetPassphrase() []byte {
+	if x != nil {
+		return x.Passphrase
+	}
+	return nil
 }
 
-func (x *AssetLimit) Reset() {
-	*x = AssetLimit{}
+func (x *ImportOwnerRequest) GetTotpSecret() []byte {
+	if x != nil {
+		return x.TotpSecret
+	}
+	return nil
+}
+
+func (x *ImportOwnerRequest) GetWallets() []*MigratedWallet {
+	if x != nil {
+		return x.Wallets
+	}
+	return nil
+}
+
+func (x *ImportOwnerRequest) GetColdWallets() []*MigratedColdWallets {
+	if x != nil {
+		return x.ColdWallets
+	}
+	return nil
+}
+
+func (x *ImportOwnerRequest) GetVerifyOnly() bool {
+	if x != nil {
+		return x.VerifyOnly
+	}
+	return false
+}
+
+// ImportOwnerResponse is public data for processing to store.
+type ImportOwnerResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Empty with verify_only, unless the owner is already imported.
+	KeyId             string            `protobuf:"bytes,1,opt,name=key_id,json=keyId,proto3" json:"key_id,omitempty"`
+	MasterFingerprint string            `protobuf:"bytes,2,opt,name=master_fingerprint,json=masterFingerprint,proto3" json:"master_fingerprint,omitempty"`
+	ColdLists         []*ColdWalletList `protobuf:"bytes,3,rep,name=cold_lists,json=coldLists,proto3" json:"cold_lists,omitempty"`
+	AlreadyImported   bool              `protobuf:"varint,4,opt,name=already_imported,json=alreadyImported,proto3" json:"already_imported,omitempty"`
+	unknownFields     protoimpl.UnknownFields
+	sizeCache         protoimpl.SizeCache
+}
+
+func (x *ImportOwnerResponse) Reset() {
+	*x = ImportOwnerResponse{}
 	mi := &file_signer_v1_admin_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *AssetLimit) String() string {
+func (x *ImportOwnerResponse) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*AssetLimit) ProtoMessage() {}
+func (*ImportOwnerResponse) ProtoMessage() {}
 
-func (x *AssetLimit) ProtoReflect() protoreflect.Message {
+func (x *ImportOwnerResponse) ProtoReflect() protoreflect.Message {
 	mi := &file_signer_v1_admin_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -882,279 +970,119 @@ func (x *AssetLimit) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use AssetLimit.ProtoReflect.Descriptor instead.
-func (*AssetLimit) Descriptor() ([]byte, []int) {
+// Deprecated: Use ImportOwnerResponse.ProtoReflect.Descriptor instead.
+func (*ImportOwnerResponse) Descriptor() ([]byte, []int) {
 	return file_signer_v1_admin_proto_rawDescGZIP(), []int{16}
 }
 
-func (x *AssetLimit) GetAsset() string {
-	if x != nil {
-		return x.Asset
-	}
-	return ""
-}
-
-func (x *AssetLimit) GetMaxPerTx() string {
-	if x != nil {
-		return x.MaxPerTx
-	}
-	return ""
-}
-
-func (x *AssetLimit) GetMaxPerDay() string {
-	if x != nil {
-		return x.MaxPerDay
-	}
-	return ""
-}
-
-// SetKeyLimitsResponse is empty.
-type SetKeyLimitsResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *SetKeyLimitsResponse) Reset() {
-	*x = SetKeyLimitsResponse{}
-	mi := &file_signer_v1_admin_proto_msgTypes[17]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *SetKeyLimitsResponse) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*SetKeyLimitsResponse) ProtoMessage() {}
-
-func (x *SetKeyLimitsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_signer_v1_admin_proto_msgTypes[17]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use SetKeyLimitsResponse.ProtoReflect.Descriptor instead.
-func (*SetKeyLimitsResponse) Descriptor() ([]byte, []int) {
-	return file_signer_v1_admin_proto_rawDescGZIP(), []int{17}
-}
-
-// ListAuditLogRequest reads audit entries starting from a sequence number.
-type ListAuditLogRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	FromSeq       uint64                 `protobuf:"varint,1,opt,name=from_seq,json=fromSeq,proto3" json:"from_seq,omitempty"`
-	Limit         uint32                 `protobuf:"varint,2,opt,name=limit,proto3" json:"limit,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *ListAuditLogRequest) Reset() {
-	*x = ListAuditLogRequest{}
-	mi := &file_signer_v1_admin_proto_msgTypes[18]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *ListAuditLogRequest) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*ListAuditLogRequest) ProtoMessage() {}
-
-func (x *ListAuditLogRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_signer_v1_admin_proto_msgTypes[18]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use ListAuditLogRequest.ProtoReflect.Descriptor instead.
-func (*ListAuditLogRequest) Descriptor() ([]byte, []int) {
-	return file_signer_v1_admin_proto_rawDescGZIP(), []int{18}
-}
-
-func (x *ListAuditLogRequest) GetFromSeq() uint64 {
-	if x != nil {
-		return x.FromSeq
-	}
-	return 0
-}
-
-func (x *ListAuditLogRequest) GetLimit() uint32 {
-	if x != nil {
-		return x.Limit
-	}
-	return 0
-}
-
-// ListAuditLogResponse is a page of entries.
-type ListAuditLogResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Entries       []*AuditEntry          `protobuf:"bytes,1,rep,name=entries,proto3" json:"entries,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *ListAuditLogResponse) Reset() {
-	*x = ListAuditLogResponse{}
-	mi := &file_signer_v1_admin_proto_msgTypes[19]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *ListAuditLogResponse) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*ListAuditLogResponse) ProtoMessage() {}
-
-func (x *ListAuditLogResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_signer_v1_admin_proto_msgTypes[19]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use ListAuditLogResponse.ProtoReflect.Descriptor instead.
-func (*ListAuditLogResponse) Descriptor() ([]byte, []int) {
-	return file_signer_v1_admin_proto_rawDescGZIP(), []int{19}
-}
-
-func (x *ListAuditLogResponse) GetEntries() []*AuditEntry {
-	if x != nil {
-		return x.Entries
-	}
-	return nil
-}
-
-// AuditEntry is one hash-chained log record.
-type AuditEntry struct {
-	state protoimpl.MessageState `protogen:"open.v1"`
-	Seq   uint64                 `protobuf:"varint,1,opt,name=seq,proto3" json:"seq,omitempty"`
-	Time  *timestamppb.Timestamp `protobuf:"bytes,2,opt,name=time,proto3" json:"time,omitempty"`
-	// Client name from config.
-	Client string `protobuf:"bytes,3,opt,name=client,proto3" json:"client,omitempty"`
-	// Full RPC name, e.g. /signer.v1.SignerService/SignEVM.
-	Method    string `protobuf:"bytes,4,opt,name=method,proto3" json:"method,omitempty"`
-	KeyId     string `protobuf:"bytes,5,opt,name=key_id,json=keyId,proto3" json:"key_id,omitempty"`
-	RequestId string `protobuf:"bytes,6,opt,name=request_id,json=requestId,proto3" json:"request_id,omitempty"`
-	// "allowed", "denied:<rule>" or "error".
-	Decision string `protobuf:"bytes,7,opt,name=decision,proto3" json:"decision,omitempty"`
-	// Hash of the signed tx, when any.
-	TxHash string `protobuf:"bytes,8,opt,name=tx_hash,json=txHash,proto3" json:"tx_hash,omitempty"`
-	// sha256(prev_hash || canonical(entry without hash)).
-	Hash          []byte `protobuf:"bytes,9,opt,name=hash,proto3" json:"hash,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *AuditEntry) Reset() {
-	*x = AuditEntry{}
-	mi := &file_signer_v1_admin_proto_msgTypes[20]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *AuditEntry) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*AuditEntry) ProtoMessage() {}
-
-func (x *AuditEntry) ProtoReflect() protoreflect.Message {
-	mi := &file_signer_v1_admin_proto_msgTypes[20]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use AuditEntry.ProtoReflect.Descriptor instead.
-func (*AuditEntry) Descriptor() ([]byte, []int) {
-	return file_signer_v1_admin_proto_rawDescGZIP(), []int{20}
-}
-
-func (x *AuditEntry) GetSeq() uint64 {
-	if x != nil {
-		return x.Seq
-	}
-	return 0
-}
-
-func (x *AuditEntry) GetTime() *timestamppb.Timestamp {
-	if x != nil {
-		return x.Time
-	}
-	return nil
-}
-
-func (x *AuditEntry) GetClient() string {
-	if x != nil {
-		return x.Client
-	}
-	return ""
-}
-
-func (x *AuditEntry) GetMethod() string {
-	if x != nil {
-		return x.Method
-	}
-	return ""
-}
-
-func (x *AuditEntry) GetKeyId() string {
+func (x *ImportOwnerResponse) GetKeyId() string {
 	if x != nil {
 		return x.KeyId
 	}
 	return ""
 }
 
-func (x *AuditEntry) GetRequestId() string {
+func (x *ImportOwnerResponse) GetMasterFingerprint() string {
 	if x != nil {
-		return x.RequestId
+		return x.MasterFingerprint
 	}
 	return ""
 }
 
-func (x *AuditEntry) GetDecision() string {
+func (x *ImportOwnerResponse) GetColdLists() []*ColdWalletList {
 	if x != nil {
-		return x.Decision
-	}
-	return ""
-}
-
-func (x *AuditEntry) GetTxHash() string {
-	if x != nil {
-		return x.TxHash
-	}
-	return ""
-}
-
-func (x *AuditEntry) GetHash() []byte {
-	if x != nil {
-		return x.Hash
+		return x.ColdLists
 	}
 	return nil
+}
+
+func (x *ImportOwnerResponse) GetAlreadyImported() bool {
+	if x != nil {
+		return x.AlreadyImported
+	}
+	return false
+}
+
+// ResetTOTPRequest selects the key.
+type ResetTOTPRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	KeyId         string                 `protobuf:"bytes,1,opt,name=key_id,json=keyId,proto3" json:"key_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ResetTOTPRequest) Reset() {
+	*x = ResetTOTPRequest{}
+	mi := &file_signer_v1_admin_proto_msgTypes[17]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ResetTOTPRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ResetTOTPRequest) ProtoMessage() {}
+
+func (x *ResetTOTPRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_signer_v1_admin_proto_msgTypes[17]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ResetTOTPRequest.ProtoReflect.Descriptor instead.
+func (*ResetTOTPRequest) Descriptor() ([]byte, []int) {
+	return file_signer_v1_admin_proto_rawDescGZIP(), []int{17}
+}
+
+func (x *ResetTOTPRequest) GetKeyId() string {
+	if x != nil {
+		return x.KeyId
+	}
+	return ""
+}
+
+// ResetTOTPResponse is empty.
+type ResetTOTPResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ResetTOTPResponse) Reset() {
+	*x = ResetTOTPResponse{}
+	mi := &file_signer_v1_admin_proto_msgTypes[18]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ResetTOTPResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ResetTOTPResponse) ProtoMessage() {}
+
+func (x *ResetTOTPResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_signer_v1_admin_proto_msgTypes[18]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ResetTOTPResponse.ProtoReflect.Descriptor instead.
+func (*ResetTOTPResponse) Descriptor() ([]byte, []int) {
+	return file_signer_v1_admin_proto_rawDescGZIP(), []int{18}
 }
 
 var File_signer_v1_admin_proto protoreflect.FileDescriptor
@@ -1175,11 +1103,16 @@ const file_signer_v1_admin_proto_rawDesc = "" +
 	"\x05state\x18\x01 \x01(\x0e2\x15.signer.v1.VaultStateR\x05state\x12#\n" +
 	"\rattempts_left\x18\x02 \x01(\rR\fattemptsLeft\"\r\n" +
 	"\vLockRequest\"\x0e\n" +
-	"\fLockResponse\"c\n" +
+	"\fLockResponse\"\x82\x01\n" +
 	"\x1bChangeMasterPasswordRequest\x12!\n" +
 	"\fold_password\x18\x01 \x01(\fR\voldPassword\x12!\n" +
-	"\fnew_password\x18\x02 \x01(\fR\vnewPassword\"\x1e\n" +
-	"\x1cChangeMasterPasswordResponse\"\x0f\n" +
+	"\fnew_password\x18\x02 \x01(\fR\vnewPassword\x12\x1d\n" +
+	"\n" +
+	"rotate_dek\x18\x03 \x01(\bR\trotateDek\"p\n" +
+	"\x1cChangeMasterPasswordResponse\x12\x1f\n" +
+	"\vdek_rotated\x18\x01 \x01(\bR\n" +
+	"dekRotated\x12/\n" +
+	"\x13records_reencrypted\x18\x02 \x01(\rR\x12recordsReencrypted\"\x0f\n" +
 	"\rBackupRequest\"_\n" +
 	"\x0eBackupResponse\x12\x12\n" +
 	"\x04path\x18\x01 \x01(\tR\x04path\x129\n" +
@@ -1200,7 +1133,7 @@ const file_signer_v1_admin_proto_rawDesc = "" +
 	"page_token\x18\x02 \x01(\tR\tpageToken\"b\n" +
 	"\x10ListKeysResponse\x12&\n" +
 	"\x04keys\x18\x01 \x03(\v2\x12.signer.v1.KeyInfoR\x04keys\x12&\n" +
-	"\x0fnext_page_token\x18\x02 \x01(\tR\rnextPageToken\"\xf5\x01\n" +
+	"\x0fnext_page_token\x18\x02 \x01(\tR\rnextPageToken\"\x92\x02\n" +
 	"\aKeyInfo\x12\x15\n" +
 	"\x06key_id\x18\x01 \x01(\tR\x05keyId\x12,\n" +
 	"\x06origin\x18\x02 \x01(\x0e2\x14.signer.v1.KeyOriginR\x06origin\x12-\n" +
@@ -1208,34 +1141,29 @@ const file_signer_v1_admin_proto_rawDesc = "" +
 	"\n" +
 	"created_at\x18\x04 \x01(\v2\x1a.google.protobuf.TimestampR\tcreatedAt\x12;\n" +
 	"\vexported_at\x18\x05 \x01(\v2\x1a.google.protobuf.TimestampR\n" +
-	"exportedAt\"[\n" +
-	"\x13SetKeyLimitsRequest\x12\x15\n" +
+	"exportedAt\x12\x1b\n" +
+	"\towner_ref\x18\x06 \x01(\tR\bownerRef\"\xa7\x02\n" +
+	"\x12ImportOwnerRequest\x12\x1b\n" +
+	"\towner_ref\x18\x01 \x01(\tR\bownerRef\x12\x1a\n" +
+	"\bmnemonic\x18\x02 \x01(\fR\bmnemonic\x12\x1e\n" +
+	"\n" +
+	"passphrase\x18\x03 \x01(\fR\n" +
+	"passphrase\x12\x1f\n" +
+	"\vtotp_secret\x18\x04 \x01(\fR\n" +
+	"totpSecret\x123\n" +
+	"\awallets\x18\x05 \x03(\v2\x19.signer.v1.MigratedWalletR\awallets\x12A\n" +
+	"\fcold_wallets\x18\x06 \x03(\v2\x1e.signer.v1.MigratedColdWalletsR\vcoldWallets\x12\x1f\n" +
+	"\vverify_only\x18\a \x01(\bR\n" +
+	"verifyOnly\"\xc0\x01\n" +
+	"\x13ImportOwnerResponse\x12\x15\n" +
 	"\x06key_id\x18\x01 \x01(\tR\x05keyId\x12-\n" +
-	"\x06limits\x18\x02 \x03(\v2\x15.signer.v1.AssetLimitR\x06limits\"`\n" +
+	"\x12master_fingerprint\x18\x02 \x01(\tR\x11masterFingerprint\x128\n" +
 	"\n" +
-	"AssetLimit\x12\x14\n" +
-	"\x05asset\x18\x01 \x01(\tR\x05asset\x12\x1c\n" +
-	"\n" +
-	"max_per_tx\x18\x02 \x01(\tR\bmaxPerTx\x12\x1e\n" +
-	"\vmax_per_day\x18\x03 \x01(\tR\tmaxPerDay\"\x16\n" +
-	"\x14SetKeyLimitsResponse\"F\n" +
-	"\x13ListAuditLogRequest\x12\x19\n" +
-	"\bfrom_seq\x18\x01 \x01(\x04R\afromSeq\x12\x14\n" +
-	"\x05limit\x18\x02 \x01(\rR\x05limit\"G\n" +
-	"\x14ListAuditLogResponse\x12/\n" +
-	"\aentries\x18\x01 \x03(\v2\x15.signer.v1.AuditEntryR\aentries\"\xfd\x01\n" +
-	"\n" +
-	"AuditEntry\x12\x10\n" +
-	"\x03seq\x18\x01 \x01(\x04R\x03seq\x12.\n" +
-	"\x04time\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\x04time\x12\x16\n" +
-	"\x06client\x18\x03 \x01(\tR\x06client\x12\x16\n" +
-	"\x06method\x18\x04 \x01(\tR\x06method\x12\x15\n" +
-	"\x06key_id\x18\x05 \x01(\tR\x05keyId\x12\x1d\n" +
-	"\n" +
-	"request_id\x18\x06 \x01(\tR\trequestId\x12\x1a\n" +
-	"\bdecision\x18\a \x01(\tR\bdecision\x12\x17\n" +
-	"\atx_hash\x18\b \x01(\tR\x06txHash\x12\x12\n" +
-	"\x04hash\x18\t \x01(\fR\x04hash2\xea\x05\n" +
+	"cold_lists\x18\x03 \x03(\v2\x19.signer.v1.ColdWalletListR\tcoldLists\x12)\n" +
+	"\x10already_imported\x18\x04 \x01(\bR\x0falreadyImported\")\n" +
+	"\x10ResetTOTPRequest\x12\x15\n" +
+	"\x06key_id\x18\x01 \x01(\tR\x05keyId\"\x13\n" +
+	"\x11ResetTOTPResponse2\xdb\x05\n" +
 	"\fAdminService\x12>\n" +
 	"\x04Init\x12\x16.signer.v1.InitRequest\x1a\x17.signer.v1.InitResponse\"\x05\x8a\xb5\x18\x01\x02\x12D\n" +
 	"\x06Unlock\x12\x18.signer.v1.UnlockRequest\x1a\x19.signer.v1.UnlockResponse\"\x05\x8a\xb5\x18\x01\x02\x12>\n" +
@@ -1243,9 +1171,9 @@ const file_signer_v1_admin_proto_rawDesc = "" +
 	"\x14ChangeMasterPassword\x12&.signer.v1.ChangeMasterPasswordRequest\x1a'.signer.v1.ChangeMasterPasswordResponse\"\x05\x8a\xb5\x18\x01\x02\x12D\n" +
 	"\x06Backup\x12\x18.signer.v1.BackupRequest\x1a\x19.signer.v1.BackupResponse\"\x05\x8a\xb5\x18\x01\x02\x12\\\n" +
 	"\x0eExportMnemonic\x12 .signer.v1.ExportMnemonicRequest\x1a!.signer.v1.ExportMnemonicResponse\"\x05\x8a\xb5\x18\x01\x02\x12M\n" +
-	"\bListKeys\x12\x1a.signer.v1.ListKeysRequest\x1a\x1b.signer.v1.ListKeysResponse\"\b\x8a\xb5\x18\x01\x02\x90\x02\x01\x12V\n" +
-	"\fSetKeyLimits\x12\x1e.signer.v1.SetKeyLimitsRequest\x1a\x1f.signer.v1.SetKeyLimitsResponse\"\x05\x8a\xb5\x18\x01\x02\x12Y\n" +
-	"\fListAuditLog\x12\x1e.signer.v1.ListAuditLogRequest\x1a\x1f.signer.v1.ListAuditLogResponse\"\b\x8a\xb5\x18\x01\x02\x90\x02\x01B\x94\x01\n" +
+	"\bListKeys\x12\x1a.signer.v1.ListKeysRequest\x1a\x1b.signer.v1.ListKeysResponse\"\b\x8a\xb5\x18\x01\x02\x90\x02\x01\x12S\n" +
+	"\vImportOwner\x12\x1d.signer.v1.ImportOwnerRequest\x1a\x1e.signer.v1.ImportOwnerResponse\"\x05\x8a\xb5\x18\x01\x02\x12M\n" +
+	"\tResetTOTP\x12\x1b.signer.v1.ResetTOTPRequest\x1a\x1c.signer.v1.ResetTOTPResponse\"\x05\x8a\xb5\x18\x01\x02B\x94\x01\n" +
 	"\rcom.signer.v1B\n" +
 	"AdminProtoP\x01Z2github.com/dv-net/dv-signer/api/signer/v1;signerv1\xa2\x02\x03SXX\xaa\x02\tSigner.V1\xca\x02\tSigner\\V1\xe2\x02\x15Signer\\V1\\GPBMetadata\xea\x02\n" +
 	"Signer::V1b\x06proto3"
@@ -1262,7 +1190,7 @@ func file_signer_v1_admin_proto_rawDescGZIP() []byte {
 	return file_signer_v1_admin_proto_rawDescData
 }
 
-var file_signer_v1_admin_proto_msgTypes = make([]protoimpl.MessageInfo, 21)
+var file_signer_v1_admin_proto_msgTypes = make([]protoimpl.MessageInfo, 19)
 var file_signer_v1_admin_proto_goTypes = []any{
 	(*InitRequest)(nil),                  // 0: signer.v1.InitRequest
 	(*InitResponse)(nil),                 // 1: signer.v1.InitResponse
@@ -1279,26 +1207,27 @@ var file_signer_v1_admin_proto_goTypes = []any{
 	(*ListKeysRequest)(nil),              // 12: signer.v1.ListKeysRequest
 	(*ListKeysResponse)(nil),             // 13: signer.v1.ListKeysResponse
 	(*KeyInfo)(nil),                      // 14: signer.v1.KeyInfo
-	(*SetKeyLimitsRequest)(nil),          // 15: signer.v1.SetKeyLimitsRequest
-	(*AssetLimit)(nil),                   // 16: signer.v1.AssetLimit
-	(*SetKeyLimitsResponse)(nil),         // 17: signer.v1.SetKeyLimitsResponse
-	(*ListAuditLogRequest)(nil),          // 18: signer.v1.ListAuditLogRequest
-	(*ListAuditLogResponse)(nil),         // 19: signer.v1.ListAuditLogResponse
-	(*AuditEntry)(nil),                   // 20: signer.v1.AuditEntry
-	(VaultState)(0),                      // 21: signer.v1.VaultState
-	(*timestamppb.Timestamp)(nil),        // 22: google.protobuf.Timestamp
-	(KeyOrigin)(0),                       // 23: signer.v1.KeyOrigin
+	(*ImportOwnerRequest)(nil),           // 15: signer.v1.ImportOwnerRequest
+	(*ImportOwnerResponse)(nil),          // 16: signer.v1.ImportOwnerResponse
+	(*ResetTOTPRequest)(nil),             // 17: signer.v1.ResetTOTPRequest
+	(*ResetTOTPResponse)(nil),            // 18: signer.v1.ResetTOTPResponse
+	(VaultState)(0),                      // 19: signer.v1.VaultState
+	(*timestamppb.Timestamp)(nil),        // 20: google.protobuf.Timestamp
+	(KeyOrigin)(0),                       // 21: signer.v1.KeyOrigin
+	(*MigratedWallet)(nil),               // 22: signer.v1.MigratedWallet
+	(*MigratedColdWallets)(nil),          // 23: signer.v1.MigratedColdWallets
+	(*ColdWalletList)(nil),               // 24: signer.v1.ColdWalletList
 }
 var file_signer_v1_admin_proto_depIdxs = []int32{
-	21, // 0: signer.v1.UnlockResponse.state:type_name -> signer.v1.VaultState
-	22, // 1: signer.v1.BackupResponse.created_at:type_name -> google.protobuf.Timestamp
+	19, // 0: signer.v1.UnlockResponse.state:type_name -> signer.v1.VaultState
+	20, // 1: signer.v1.BackupResponse.created_at:type_name -> google.protobuf.Timestamp
 	14, // 2: signer.v1.ListKeysResponse.keys:type_name -> signer.v1.KeyInfo
-	23, // 3: signer.v1.KeyInfo.origin:type_name -> signer.v1.KeyOrigin
-	22, // 4: signer.v1.KeyInfo.created_at:type_name -> google.protobuf.Timestamp
-	22, // 5: signer.v1.KeyInfo.exported_at:type_name -> google.protobuf.Timestamp
-	16, // 6: signer.v1.SetKeyLimitsRequest.limits:type_name -> signer.v1.AssetLimit
-	20, // 7: signer.v1.ListAuditLogResponse.entries:type_name -> signer.v1.AuditEntry
-	22, // 8: signer.v1.AuditEntry.time:type_name -> google.protobuf.Timestamp
+	21, // 3: signer.v1.KeyInfo.origin:type_name -> signer.v1.KeyOrigin
+	20, // 4: signer.v1.KeyInfo.created_at:type_name -> google.protobuf.Timestamp
+	20, // 5: signer.v1.KeyInfo.exported_at:type_name -> google.protobuf.Timestamp
+	22, // 6: signer.v1.ImportOwnerRequest.wallets:type_name -> signer.v1.MigratedWallet
+	23, // 7: signer.v1.ImportOwnerRequest.cold_wallets:type_name -> signer.v1.MigratedColdWallets
+	24, // 8: signer.v1.ImportOwnerResponse.cold_lists:type_name -> signer.v1.ColdWalletList
 	0,  // 9: signer.v1.AdminService.Init:input_type -> signer.v1.InitRequest
 	2,  // 10: signer.v1.AdminService.Unlock:input_type -> signer.v1.UnlockRequest
 	4,  // 11: signer.v1.AdminService.Lock:input_type -> signer.v1.LockRequest
@@ -1306,8 +1235,8 @@ var file_signer_v1_admin_proto_depIdxs = []int32{
 	8,  // 13: signer.v1.AdminService.Backup:input_type -> signer.v1.BackupRequest
 	10, // 14: signer.v1.AdminService.ExportMnemonic:input_type -> signer.v1.ExportMnemonicRequest
 	12, // 15: signer.v1.AdminService.ListKeys:input_type -> signer.v1.ListKeysRequest
-	15, // 16: signer.v1.AdminService.SetKeyLimits:input_type -> signer.v1.SetKeyLimitsRequest
-	18, // 17: signer.v1.AdminService.ListAuditLog:input_type -> signer.v1.ListAuditLogRequest
+	15, // 16: signer.v1.AdminService.ImportOwner:input_type -> signer.v1.ImportOwnerRequest
+	17, // 17: signer.v1.AdminService.ResetTOTP:input_type -> signer.v1.ResetTOTPRequest
 	1,  // 18: signer.v1.AdminService.Init:output_type -> signer.v1.InitResponse
 	3,  // 19: signer.v1.AdminService.Unlock:output_type -> signer.v1.UnlockResponse
 	5,  // 20: signer.v1.AdminService.Lock:output_type -> signer.v1.LockResponse
@@ -1315,8 +1244,8 @@ var file_signer_v1_admin_proto_depIdxs = []int32{
 	9,  // 22: signer.v1.AdminService.Backup:output_type -> signer.v1.BackupResponse
 	11, // 23: signer.v1.AdminService.ExportMnemonic:output_type -> signer.v1.ExportMnemonicResponse
 	13, // 24: signer.v1.AdminService.ListKeys:output_type -> signer.v1.ListKeysResponse
-	17, // 25: signer.v1.AdminService.SetKeyLimits:output_type -> signer.v1.SetKeyLimitsResponse
-	19, // 26: signer.v1.AdminService.ListAuditLog:output_type -> signer.v1.ListAuditLogResponse
+	16, // 25: signer.v1.AdminService.ImportOwner:output_type -> signer.v1.ImportOwnerResponse
+	18, // 26: signer.v1.AdminService.ResetTOTP:output_type -> signer.v1.ResetTOTPResponse
 	18, // [18:27] is the sub-list for method output_type
 	9,  // [9:18] is the sub-list for method input_type
 	9,  // [9:9] is the sub-list for extension type_name
@@ -1337,7 +1266,7 @@ func file_signer_v1_admin_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_signer_v1_admin_proto_rawDesc), len(file_signer_v1_admin_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   21,
+			NumMessages:   19,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

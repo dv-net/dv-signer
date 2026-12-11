@@ -11,9 +11,11 @@
 package derive
 
 import (
+	"encoding/hex"
 	"errors"
 	"fmt"
 
+	"github.com/btcsuite/btcd/btcutil"
 	"github.com/btcsuite/btcd/btcutil/hdkeychain"
 	"github.com/btcsuite/btcd/chaincfg"
 )
@@ -163,6 +165,23 @@ func (k *Key) Zero() {
 	if k != nil {
 		clear(k.Private)
 	}
+}
+
+// MasterFingerprint is the BIP32 master key fingerprint (hex of the first 4
+// bytes of hash160 of the master public key), as wallets show it.
+func MasterFingerprint(seed []byte) (string, error) {
+	if len(seed) != 64 {
+		return "", ErrSeedLength
+	}
+	master, err := hdkeychain.NewMaster(seed, &chaincfg.MainNetParams)
+	if err != nil {
+		return "", fmt.Errorf("master key: %w", err)
+	}
+	pub, err := master.ECPubKey()
+	if err != nil {
+		return "", fmt.Errorf("master public key: %w", err)
+	}
+	return hex.EncodeToString(btcutil.Hash160(pub.SerializeCompressed())[:4]), nil
 }
 
 // AccountPublicKey is the public change-level node m/purpose'/coin'/0'/0.

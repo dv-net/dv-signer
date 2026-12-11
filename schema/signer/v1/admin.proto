@@ -25,7 +25,8 @@ service AdminService {
     option (allowed_roles) = ROLE_ADMIN;
   }
 
-  // Re-wrap DEK with a new password. Stored seeds are not re-encrypted.
+  // Change the master password; with rotate_dek also replace the DEK and
+  // re-encrypt every stored secret. The database is compacted afterwards.
   rpc ChangeMasterPassword(ChangeMasterPasswordRequest) returns (ChangeMasterPasswordResponse) {
     option (allowed_roles) = ROLE_ADMIN;
   }
@@ -40,25 +41,34 @@ service AdminService {
   // Requires an unlocked vault AND the master password again (socket access
   // alone is not enough). Rate limited, always written to the audit log;
   // the mnemonic itself is never logged. The CLI prints it to a TTY only.
+  // Errors: PermissionDenied - wrong password (counts as a failed unlock);
+  // FailedPrecondition - locked, cooldown, or the export interval has not passed.
   rpc ExportMnemonic(ExportMnemonicRequest) returns (ExportMnemonicResponse) {
     option (allowed_roles) = ROLE_ADMIN;
   }
 
-  // List keys metadata. Never returns key material.
+  // List key metadata. Never returns key material. Works while locked.
   rpc ListKeys(ListKeysRequest) returns (ListKeysResponse) {
     option (allowed_roles) = ROLE_ADMIN;
     option idempotency_level = NO_SIDE_EFFECTS;
   }
 
-  // Set per-key limits. Can only be stricter than global policy caps.
-  rpc SetKeyLimits(SetKeyLimitsRequest) returns (SetKeyLimitsResponse) {
+  // Migrate one owner from dv-processing: mnemonic, TOTP secret, processing
+  // wallet bindings and cold wallet lists, in one transaction. The automatic
+  // path of the same import is SignerService.MigrateOwner; both share the
+  // record of migrated owners, so an owner is imported once. Every given
+  // wallet address is re-derived first; any mismatch refuses the owner.
+  // With verify_only nothing is written. Repeating the import of an owner
+  // returns the stored result. Requires an unlocked vault. Errors are explicit:
+  // the caller is the operator who holds the mnemonics.
+  rpc ImportOwner(ImportOwnerRequest) returns (ImportOwnerResponse) {
     option (allowed_roles) = ROLE_ADMIN;
   }
 
-  // Read the hash-chained audit log.
-  rpc ListAuditLog(ListAuditLogRequest) returns (ListAuditLogResponse) {
+  // Delete the TOTP secret of a key (lost phone): processing can enroll again.
+  // The only way to replace a confirmed TOTP.
+  rpc ResetTOTP(ResetTOTPRequest) returns (ResetTOTPResponse) {
     option (allowed_roles) = ROLE_ADMIN;
-    option idempotency_level = NO_SIDE_EFFECTS;
   }
 }
 
@@ -98,14 +108,24 @@ message LockRequest {}
 // LockResponse is empty.
 message LockResponse {}
 
-// ChangeMasterPasswordRequest re-wraps DEK.
+// ChangeMasterPasswordRequest re-wraps the DEK under a new password.
 message ChangeMasterPasswordRequest {
   bytes old_password = 1;
   bytes new_password = 2;
+  // Also replace the DEK and re-encrypt every stored secret in one
+  // transaction. Use it when the password may have leaked: without it the DEK
+  // stays the same, so the old password plus any copy of the database
+  // (including old backups) still decrypts everything. Requires a locked
+  // vault (FailedPrecondition otherwise).
+  bool rotate_dek = 3;
 }
 
-// ChangeMasterPasswordResponse is empty.
-message ChangeMasterPasswordResponse {}
+// ChangeMasterPasswordResponse reports what was done.
+message ChangeMasterPasswordResponse {
+  bool dek_rotated = 1;
+  // Records re-encrypted by the DEK rotation.
+  uint32 records_reencrypted = 2;
+}
 
 // BackupRequest is empty.
 message BackupRequest {}
@@ -133,9 +153,11 @@ message ExportMnemonicResponse {
   string master_fingerprint = 3;
 }
 
-// ListKeysRequest pages through keys.
+// ListKeysRequest pages through keys, ordered by key_id.
 message ListKeysRequest {
+  // Default 100, at most 1000.
   uint32 page_size = 1;
+  // next_page_token of the previous page; empty for the first page.
   string page_token = 2;
 }
 
@@ -153,55 +175,45 @@ message KeyInfo {
   google.protobuf.Timestamp created_at = 4;
   // Last ExportMnemonic of this key; unset if never exported.
   google.protobuf.Timestamp exported_at = 5;
+  // dv-processing owners.id (CreateKeyRequest.owner_ref, ImportOwnerRequest.owner_ref).
+  string owner_ref = 6;
 }
 
-// ----- Limits -----
+// ----- Migration -----
 
-// SetKeyLimitsRequest replaces limits of a key.
-message SetKeyLimitsRequest {
+// ImportOwnerRequest is one owner of dv-processing. Secrets are decrypted by
+// the CLI; they are zeroed after use and never logged.
+message ImportOwnerRequest {
+  // owners.id in dv-processing.
+  string owner_ref = 1;
+  // Kept byte for byte (no normalization), so existing addresses stay valid.
+  bytes mnemonic = 2;
+  bytes passphrase = 3;
+  // Raw secret of a CONFIRMED authenticator; empty when there is none.
+  bytes totp_secret = 4;
+  // At most 1000 per request. All are verified; the ones with processing set
+  // become write-once processing wallet bindings.
+  repeated MigratedWallet wallets = 5;
+  // Attested as is: version 1, active immediately.
+  repeated MigratedColdWallets cold_wallets = 6;
+  bool verify_only = 7;
+}
+
+// ImportOwnerResponse is public data for processing to store.
+message ImportOwnerResponse {
+  // Empty with verify_only, unless the owner is already imported.
   string key_id = 1;
-  repeated AssetLimit limits = 2;
+  string master_fingerprint = 2;
+  repeated ColdWalletList cold_lists = 3;
+  bool already_imported = 4;
 }
 
-// AssetLimit limits withdrawals of one asset.
-message AssetLimit {
-  // Asset id, same keys as policy.external.max_per_tx (e.g. "btc", "usdt_tron").
-  string asset = 1;
-  // Decimal strings in asset units.
-  string max_per_tx = 2;
-  string max_per_day = 3;
+// ----- TOTP -----
+
+// ResetTOTPRequest selects the key.
+message ResetTOTPRequest {
+  string key_id = 1;
 }
 
-// SetKeyLimitsResponse is empty.
-message SetKeyLimitsResponse {}
-
-// ----- Audit -----
-
-// ListAuditLogRequest reads audit entries starting from a sequence number.
-message ListAuditLogRequest {
-  uint64 from_seq = 1;
-  uint32 limit = 2;
-}
-
-// ListAuditLogResponse is a page of entries.
-message ListAuditLogResponse {
-  repeated AuditEntry entries = 1;
-}
-
-// AuditEntry is one hash-chained log record.
-message AuditEntry {
-  uint64 seq = 1;
-  google.protobuf.Timestamp time = 2;
-  // Client name from config.
-  string client = 3;
-  // Full RPC name, e.g. /signer.v1.SignerService/SignEVM.
-  string method = 4;
-  string key_id = 5;
-  string request_id = 6;
-  // "allowed", "denied:<rule>" or "error".
-  string decision = 7;
-  // Hash of the signed tx, when any.
-  string tx_hash = 8;
-  // sha256(prev_hash || canonical(entry without hash)).
-  bytes hash = 9;
-}
+// ResetTOTPResponse is empty.
+message ResetTOTPResponse {}

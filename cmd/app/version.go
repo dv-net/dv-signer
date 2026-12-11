@@ -5,6 +5,8 @@ import (
 	"fmt"
 
 	"github.com/urfave/cli/v3"
+
+	"github.com/dv-net/dv-signer/internal/build"
 )
 
 func versionCMD() *cli.Command {
@@ -12,7 +14,7 @@ func versionCMD() *cli.Command {
 		Name:  "version",
 		Usage: "print the version",
 		Action: func(_ context.Context, _ *cli.Command) error {
-			fmt.Println(appName + " version" + getBuildInfo())
+			fmt.Println(build.AppName + " version\n" + build.Info())
 			return nil
 		},
 	}

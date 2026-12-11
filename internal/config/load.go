@@ -4,6 +4,9 @@ import (
 	"github.com/dv-net/mx/cfg"
 )
 
+// EnvPrefix prefixes every environment variable of the config, e.g. DV_SIGNER_SERVER_LISTEN.
+const EnvPrefix = "DV_SIGNER"
+
 // Load reads config from files (merged in order), then env vars with envPrefix,
 // applies defaults and validates (validate tags + Validate() methods).
 func Load[T any](configPaths []string, envPrefix string) (*T, error) {

@@ -20,6 +20,9 @@ func (e *cliError) Error() string { return e.msg }
 func adminAction(fn cli.ActionFunc) cli.ActionFunc {
 	return func(ctx context.Context, cl *cli.Command) error {
 		if err := fn(ctx, cl); err != nil {
+			if ce, ok := errors.AsType[*cliError](err); ok {
+				return ce // already an operator message
+			}
 			return &cliError{msg: describeAdminError(err, cl.String("socket"))}
 		}
 		return nil

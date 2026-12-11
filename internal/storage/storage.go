@@ -7,6 +7,7 @@
 package storage
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -14,19 +15,25 @@ import (
 	"sync"
 
 	"github.com/cockroachdb/pebble/v2"
+	"github.com/dv-net/mx/logger"
 )
 
 // Record key layout (see docs/PLAN.md §4).
 const (
-	KeyVaultHeader  = "meta/vault"  // vault header: KDF params, salt, wrapped DEK and identity key
-	KeyUnlockState  = "meta/unlock" // failed unlock attempts and cooldown, survives restarts
-	PrefixKeys      = "keys/"       // keys/<key_id> -> key record with sealed {mnemonic, passphrase}
-	PrefixFingerIdx = "idx/fp/"     // idx/fp/<hmac(seed)> -> key_id (import dedup)
-	PrefixPolicy    = "policy/"     // policy/<key_id>/... -> cold_version, limits, counters
-	PrefixTOTP      = "totp/"       // totp/<key_id> -> sealed TOTP secret, counters
-	PrefixApproval  = "approval/"   // approval/<key_id>/<request_id> -> approved withdrawal
-	PrefixProcWal   = "processing/" // processing/<key_id>/<chain>[/<evm_chain_id>] -> sequence
-	PrefixAudit     = "audit/"      // audit/<seq> -> hash-chained entry
+	KeyVaultHeader  = "meta/vault"       // vault header: KDF params, salt, wrapped DEK and identity key
+	KeyUnlockState  = "meta/unlock"      // failed unlock attempts and cooldown, survives restarts
+	PrefixKeys      = "keys/"            // keys/<key_id> -> key record with sealed {mnemonic, passphrase}
+	PrefixFingerIdx = "idx/fp/"          // idx/fp/<hmac(seed)> -> key_id (import dedup)
+	PrefixPolicy    = "policy/"          // policy/<key_id>/cold/<chain> -> cold list version
+	PrefixTOTP      = "totp/"            // totp/<key_id> -> sealed TOTP secret, counters
+	PrefixApproval  = "approval/"        // approval/<key_id>/<request_id> -> approved withdrawal
+	PrefixProcWal   = "processing/"      // processing/<key_id>/<chain>[/<evm_chain_id>] -> sequence
+	PrefixIdem      = "idem/"            // idem/<idempotency_key> -> CreateKey result reference
+	PrefixImportKey = "importkey/"       // importkey/<id> -> HPKE import key (private part sealed)
+	PrefixMigrated  = "migrated/"        // migrated/<processing owner id> -> import result (public data)
+	PrefixRefund    = "refund/"          // refund/<key_id>/last -> unix time; refund/<key_id>/r/<request_id> -> binding
+	KeyLastExport   = "meta/last_export" // time of the last ExportMnemonic (vault.export_interval)
+	KeyAuditSeq     = "meta/audit_seq"   // last audit sequence number (entries go to the log)
 )
 
 var ErrNotFound = errors.New("storage: not found")
@@ -46,14 +53,14 @@ type DB struct {
 
 // Open opens (or creates) the database at path. The directory must be owned
 // by the current user and have mode 0700; a broader mode is an error, not a warning.
-// Pebble locks the directory, so a second signer process can not open it.
-func Open(path string, cacheSizeMB int64) (*DB, error) {
+// Pebble locks the directory, so a second signer process can not open it. Pebble's own messages go to log.
+func Open(path string, cacheSizeMB int64, log logger.Logger) (*DB, error) {
 	if err := ensureDir(path); err != nil {
 		return nil, err
 	}
 
 	cache := pebble.NewCache(cacheSizeMB << 20)
-	db, err := pebble.Open(path, &pebble.Options{Cache: cache})
+	db, err := pebble.Open(path, pebbleOptions(cache, log))
 	if err != nil {
 		cache.Unref()
 		return nil, fmt.Errorf("open pebble: %w", err)
@@ -157,6 +164,20 @@ func (d *DB) Checkpoint(dir string) error {
 		return fmt.Errorf("checkpoint: %w", err)
 	}
 	return os.Chmod(dir, dirMode)
+}
+
+// Compact flushes memtables and rewrites every table, so overwritten and
+// deleted values (e.g. an old vault header with the DEK wrapped under an old
+// password) disappear from the database files. Files already freed on disk,
+// SSD remapped blocks and old backups are out of reach.
+func (d *DB) Compact() error {
+	if err := d.db.Flush(); err != nil {
+		return fmt.Errorf("flush: %w", err)
+	}
+	if err := d.db.Compact(context.Background(), []byte{0x00}, []byte{0xff}, true); err != nil {
+		return fmt.Errorf("compact: %w", err)
+	}
+	return nil
 }
 
 func prefixUpperBound(prefix []byte) []byte {

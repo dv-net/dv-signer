@@ -5,13 +5,16 @@ import (
 	"crypto/ed25519"
 	"encoding/json"
 	"errors"
+	"os"
 	"path/filepath"
 	"sync"
 	"testing"
 	"time"
 
-	"github.com/dv-net/dv-signer/internal/attest"
+	"github.com/dv-net/mx/logger"
+
 	"github.com/dv-net/dv-signer/internal/storage"
+	"github.com/dv-net/dv-signer/pkg/attest"
 )
 
 // Fast params for tests; production minimum is enforced by config validation.
@@ -54,7 +57,7 @@ func (e *env) reopenDB() {
 	if e.db != nil {
 		_ = e.db.Close()
 	}
-	db, err := storage.Open(e.dir, 8)
+	db, err := storage.Open(e.dir, 8, logger.ForTests(e.t))
 	if err != nil {
 		e.t.Fatal(err)
 	}
@@ -371,4 +374,185 @@ func TestConcurrentUseAndLock(t *testing.T) {
 	}
 	v.Lock()
 	wg.Wait()
+}
+
+// reencryptAll re-seals the given contexts in storage for tests.
+func reencryptAll(records map[string][]byte) func(*storage.Txn, Rewrap) (int, error) {
+	return func(tx *storage.Txn, rewrap Rewrap) (int, error) {
+		for ctx, blob := range records {
+			nb, err := rewrap([]byte(ctx), blob)
+			if err != nil {
+				return 0, err
+			}
+			if err := tx.Set("keys/"+ctx, nb); err != nil {
+				return 0, err
+			}
+		}
+		return len(records), nil
+	}
+}
+
+func TestRotateDEK(t *testing.T) {
+	e := newEnv(t)
+	v := e.vault()
+	if _, err := v.Init(pw); err != nil {
+		t.Fatal(err)
+	}
+	identityBefore, _ := v.IdentityPublic()
+	hashBefore, _ := v.KeyedHash("fp", []byte("seed"))
+	blob, _ := v.Seal([]byte("a"), []byte("secret a"))
+	forgotten, _ := v.Seal([]byte("b"), []byte("secret b")) // not passed to reencrypt
+	newPw := []byte("a brand new master password")
+
+	if _, _, err := v.RotateDEK(pw, newPw, reencryptAll(nil)); !errors.Is(err, ErrNotLocked) {
+		t.Fatalf("rotate while unlocked: %v", err)
+	}
+	v.Lock()
+	if left, _, err := v.RotateDEK(pwBad, newPw, reencryptAll(nil)); !errors.Is(err, ErrWrongPassword) || left != 2 {
+		t.Fatalf("wrong old password: %d %v", left, err)
+	}
+
+	_, n, err := v.RotateDEK(pw, newPw, reencryptAll(map[string][]byte{"a": blob}))
+	if err != nil || n != 1 {
+		t.Fatalf("rotate: %d %v", n, err)
+	}
+	mustState(t, v, StateLocked)
+
+	e.reopenDB()
+	v = e.vault()
+	if _, err := v.Unlock(pw); !errors.Is(err, ErrWrongPassword) {
+		t.Fatalf("old password after rotation: %v", err)
+	}
+	if _, err := v.Unlock(newPw); err != nil {
+		t.Fatalf("new password: %v", err)
+	}
+
+	raw, err := e.db.Get("keys/a")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if pt, err := v.Open([]byte("a"), raw); err != nil || string(pt) != "secret a" {
+		t.Fatalf("re-encrypted record: %q %v", pt, err)
+	}
+	if _, err := v.Open([]byte("b"), forgotten); !errors.Is(err, ErrStaleDEK) {
+		t.Fatalf("record sealed with the old DEK: %v", err)
+	}
+	if _, err := v.Open([]byte("a"), blob); !errors.Is(err, ErrStaleDEK) {
+		t.Fatalf("old copy of a record: %v", err)
+	}
+
+	// Identity and index key keep their values: attestations and the dedup index stay valid.
+	if id, _ := v.IdentityPublic(); !bytes.Equal(id, identityBefore) {
+		t.Fatal("identity key changed")
+	}
+	if h, _ := v.KeyedHash("fp", []byte("seed")); !bytes.Equal(h, hashBefore) {
+		t.Fatal("index key changed")
+	}
+	sig, err := v.SignIdentity([]byte("m"))
+	if err != nil || !ed25519.Verify(identityBefore, []byte("m"), sig) {
+		t.Fatal("identity key does not sign after rotation")
+	}
+}
+
+func TestRotateDEKFailureChangesNothing(t *testing.T) {
+	e := newEnv(t)
+	v := e.vault()
+	if _, err := v.Init(pw); err != nil {
+		t.Fatal(err)
+	}
+	blob, _ := v.Seal([]byte("a"), []byte("secret"))
+	if err := e.db.Set("keys/a", blob); err != nil {
+		t.Fatal(err)
+	}
+	v.Lock()
+
+	boom := errors.New("boom")
+	_, _, err := v.RotateDEK(pw, []byte("a brand new master password"), func(tx *storage.Txn, rewrap Rewrap) (int, error) {
+		nb, err := rewrap([]byte("a"), blob)
+		if err != nil {
+			return 0, err
+		}
+		if err := tx.Set("keys/a", nb); err != nil {
+			return 0, err
+		}
+		return 0, boom // fails after writing one record
+	})
+	if !errors.Is(err, boom) {
+		t.Fatalf("got %v", err)
+	}
+	if _, err := v.Unlock(pw); err != nil {
+		t.Fatalf("old password must still work: %v", err)
+	}
+	raw, _ := e.db.Get("keys/a")
+	if pt, err := v.Open([]byte("a"), raw); err != nil || string(pt) != "secret" {
+		t.Fatalf("record must be unchanged: %q %v", pt, err)
+	}
+}
+
+func TestCheckCurrent(t *testing.T) {
+	e := newEnv(t)
+	v := e.vault()
+	if _, err := v.Init(pw); err != nil {
+		t.Fatal(err)
+	}
+	blob, _ := v.Seal([]byte("a"), []byte("x"))
+	check := func() error {
+		var res error
+		_ = e.db.Update(func(tx *storage.Txn) error { res = CheckCurrent(tx, blob); return nil })
+		return res
+	}
+	if err := check(); err != nil {
+		t.Fatalf("fresh blob: %v", err)
+	}
+	v.Lock()
+	if _, _, err := v.RotateDEK(pw, []byte("a brand new master password"), reencryptAll(nil)); err != nil {
+		t.Fatal(err)
+	}
+	if err := check(); !errors.Is(err, ErrStaleDEK) {
+		t.Fatalf("blob sealed before the rotation: %v", err)
+	}
+}
+
+// After a password change the old wrapped DEK must not stay in the database
+// files (the WAL keeps it until flush; compaction drops it from tables).
+func TestChangePasswordCompactsOldHeader(t *testing.T) {
+	e := newEnv(t)
+	v := e.vault()
+	if _, err := v.Init(pw); err != nil {
+		t.Fatal(err)
+	}
+	raw, _ := e.db.Get(storage.KeyVaultHeader)
+	var h header
+	_ = json.Unmarshal(raw, &h)
+	needle, _ := json.Marshal(h.DEK) // as stored: base64 in JSON
+
+	if !dirContains(t, e.dir, needle) {
+		t.Fatal("test is not sensitive: the wrapped DEK is not found in the files before the change")
+	}
+	if _, err := v.ChangePassword(pw, []byte("a brand new master password")); err != nil {
+		t.Fatal(err)
+	}
+	// Obsolete files are wiped in the background right after compaction.
+	deadline := time.Now().Add(3 * time.Second)
+	for dirContains(t, e.dir, needle) {
+		if time.Now().After(deadline) {
+			t.Fatal("the DEK wrapped under the old password is still in the database files")
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+}
+
+func dirContains(t *testing.T, dir string, needle []byte) bool {
+	t.Helper()
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, en := range entries {
+		data, err := os.ReadFile(filepath.Join(dir, en.Name()))
+		if err == nil && bytes.Contains(data, needle) {
+			return true
+		}
+	}
+	return false
 }

@@ -29,16 +29,23 @@ vault:
     threads: 4
   max_unlock_attempts: 5
   unlock_cooldown: 15m0s
+  export_interval: 10m0s
   auto_lock_idle: 0s
 networks:
   testnet: false
   enabled: []
   evm_chain_ids: []
+  tron_activator_contract: ""
 policy:
   external:
-    max_per_tx: {}
-    max_per_day: {}
     cold_list_delay: 0s
+    processing_payout: false
     approval_ttl: 24h0m0s
-  allowed_evm_selectors:
-  - a9059cbb
+    refund_interval: 1h0m0s
+  totp:
+    issuer: DVMerchant
+    max_failures: 5
+    lockout: 15m0s
+  evm_max_fee: {}
+  btclike_max_fee: {}
+  tron_max_fee_limit: ""
