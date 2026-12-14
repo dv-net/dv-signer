@@ -1,8 +1,9 @@
 // Package server is the transport of SignerService and AdminService (handlers
 // are in internal/handler).
 //
-//   - TCP (server.listen): TLS 1.3, client certificate required, verified by
-//     the client CA and pinned by SPKI; role from config (processing, monitoring).
+//   - TCP (server.listen): TLS 1.3, client certificate required and trusted
+//     only by its SPKI pin (no CA); name and role from the client registry
+//     (server.clients in config or joined with a join code).
 //   - unix socket (server.admin_socket): no TLS; the peer uid (SO_PEERCRED) in
 //     server.admin_uids gets ROLE_ADMIN. Admin never exists on TCP.
 //
@@ -31,6 +32,7 @@ import (
 	"github.com/dv-net/mx/logger"
 
 	"github.com/dv-net/dv-signer/api/signer/v1/signerv1connect"
+	"github.com/dv-net/dv-signer/internal/clients"
 	"github.com/dv-net/dv-signer/internal/config"
 )
 
@@ -56,15 +58,11 @@ type Server struct {
 
 // New builds the TLS configuration and mounts the handlers behind the auth
 // interceptor; Listen opens the sockets.
-func New(conf config.Server, log logger.Logger, h Handlers, auditor Auditor) (*Server, error) {
-	if log == nil || h.Signer == nil || h.Admin == nil || auditor == nil {
-		return nil, errors.New("server: logger, both handlers and the audit log are required")
+func New(conf config.Server, log logger.Logger, h Handlers, auditor Auditor, reg *clients.Registry) (*Server, error) {
+	if log == nil || h.Signer == nil || h.Admin == nil || auditor == nil || reg == nil {
+		return nil, errors.New("server: logger, both handlers, the audit log and the client registry are required")
 	}
-	clients, err := clientMap(conf.Clients)
-	if err != nil {
-		return nil, err
-	}
-	tlsConf, err := tlsConfig(conf, clients)
+	tlsConf, err := tlsConfig(conf, reg)
 	if err != nil {
 		return nil, err
 	}
@@ -87,7 +85,7 @@ func New(conf config.Server, log logger.Logger, h Handlers, auditor Auditor) (*S
 	s := &Server{conf: conf, log: log}
 
 	s.tcp = &http.Server{
-		Handler:           tcpPeer(clients, protoOnly(conf.MaxRequestBytes, tcpMux)),
+		Handler:           tcpPeer(reg, protoOnly(conf.MaxRequestBytes, tcpMux)),
 		ErrorLog:          httpErrorLog(log, "tcp"),
 		TLSConfig:         tlsConf,
 		ReadHeaderTimeout: conf.ReadTimeout,

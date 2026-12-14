@@ -15,6 +15,7 @@ import (
 	signerv1 "github.com/dv-net/dv-signer/api/signer/v1"
 	"github.com/dv-net/dv-signer/api/signer/v1/signerv1connect"
 	"github.com/dv-net/dv-signer/internal/audit"
+	"github.com/dv-net/dv-signer/internal/clients"
 	"github.com/dv-net/dv-signer/internal/keys"
 	"github.com/dv-net/dv-signer/internal/migrate"
 	"github.com/dv-net/dv-signer/internal/policy"
@@ -33,6 +34,8 @@ type adminHandler struct {
 	reencrypt      func(tx *storage.Txn, rewrap vault.Rewrap) (int, error)
 	db             *storage.DB
 	backupDir      string
+	clients        *clients.Registry
+	serverPin      []byte
 	now            func() time.Time
 }
 

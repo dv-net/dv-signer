@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/dv-net/dv-signer/api/signer/v1/signerv1connect"
+	"github.com/dv-net/dv-signer/internal/clients"
 	"github.com/dv-net/dv-signer/internal/keys"
 	"github.com/dv-net/dv-signer/internal/migrate"
 	"github.com/dv-net/dv-signer/internal/policy"
@@ -32,8 +33,12 @@ type Deps struct {
 	// ExportInterval: at most one ExportMnemonic per interval.
 	ExportInterval time.Duration
 	EVMChainIDs    []uint64
-	Version        string
-	Now            func() time.Time
+	// Clients is the TCP client registry (joins, join tokens).
+	Clients *clients.Registry
+	// ServerPin is sha256 of the server certificate SubjectPublicKeyInfo.
+	ServerPin []byte
+	Version   string
+	Now       func() time.Time
 }
 
 // NewSigner returns the SignerService implementation.
@@ -46,6 +51,7 @@ func NewSigner(d Deps) signerv1connect.SignerServiceHandler {
 		migrate:     d.Migrate,
 		version:     d.Version,
 		evmChainIDs: d.EVMChainIDs,
+		clients:     d.Clients,
 	}
 }
 
@@ -63,6 +69,8 @@ func NewAdmin(d Deps) signerv1connect.AdminServiceHandler {
 		reencrypt:      d.Reencrypt,
 		db:             d.DB,
 		backupDir:      d.BackupDir,
+		clients:        d.Clients,
+		serverPin:      d.ServerPin,
 		now:            d.Now,
 	}
 }

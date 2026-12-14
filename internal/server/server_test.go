@@ -31,6 +31,7 @@ import (
 
 	"github.com/dv-net/dv-signer/internal/audit"
 	"github.com/dv-net/dv-signer/internal/audit/audittest"
+	"github.com/dv-net/dv-signer/internal/clients"
 	"github.com/dv-net/dv-signer/internal/config"
 	"github.com/dv-net/dv-signer/internal/handler"
 	"github.com/dv-net/dv-signer/internal/keys"
@@ -41,38 +42,13 @@ import (
 	"github.com/dv-net/dv-signer/internal/vault"
 )
 
-// ----- test PKI -----
+// ----- test certificates -----
 
-type ca struct {
-	cert *x509.Certificate
-	key  *ecdsa.PrivateKey
-	pem  []byte
-}
+// Self-signed certificates only: signer and clients trust each other by pin.
 
 var serial int64
 
-func newCA(t *testing.T, name string) *ca {
-	t.Helper()
-	key, _ := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
-	serial++
-	tmpl := &x509.Certificate{
-		SerialNumber:          big.NewInt(serial),
-		Subject:               pkix.Name{CommonName: name},
-		NotBefore:             time.Now().Add(-time.Hour),
-		NotAfter:              time.Now().Add(time.Hour),
-		IsCA:                  true,
-		BasicConstraintsValid: true,
-		KeyUsage:              x509.KeyUsageCertSign,
-	}
-	der, err := x509.CreateCertificate(rand.Reader, tmpl, tmpl, &key.PublicKey, key)
-	if err != nil {
-		t.Fatal(err)
-	}
-	cert, _ := x509.ParseCertificate(der)
-	return &ca{cert: cert, key: key, pem: pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der})}
-}
-
-func (c *ca) issue(t *testing.T, name string, server bool) tls.Certificate {
+func selfSigned(t *testing.T, name string) tls.Certificate {
 	t.Helper()
 	key, _ := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	serial++
@@ -82,13 +58,8 @@ func (c *ca) issue(t *testing.T, name string, server bool) tls.Certificate {
 		NotBefore:    time.Now().Add(-time.Hour),
 		NotAfter:     time.Now().Add(time.Hour),
 		KeyUsage:     x509.KeyUsageDigitalSignature,
-		ExtKeyUsage:  []x509.ExtKeyUsage{x509.ExtKeyUsageClientAuth},
 	}
-	if server {
-		tmpl.ExtKeyUsage = []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth}
-		tmpl.IPAddresses = []net.IP{net.ParseIP("127.0.0.1")}
-	}
-	der, err := x509.CreateCertificate(rand.Reader, tmpl, c.cert, &key.PublicKey, c.key)
+	der, err := x509.CreateCertificate(rand.Reader, tmpl, tmpl, &key.PublicKey, key)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -117,11 +88,12 @@ func writePEM(t *testing.T, dir string, c tls.Certificate) (certFile, keyFile st
 
 type fixture struct {
 	t          *testing.T
-	serverCA   *ca
-	clientCA   *ca
+	server     tls.Certificate
 	processing tls.Certificate
 	monitoring tls.Certificate
-	stranger   tls.Certificate // issued by the client CA but not pinned
+	stranger   tls.Certificate // not registered
+	stranger2  tls.Certificate // not registered
+	clients    *clients.Registry
 	addr       string
 	socket     string
 	audit      *audit.Log
@@ -143,17 +115,14 @@ func startOpts(t *testing.T, mutate func(*config.Server), auditor Auditor) *fixt
 	capLog, logBuf := audittest.CaptureLogger()
 	dir := t.TempDir()
 
-	f := &fixture{t: t, logBuf: logBuf, serverCA: newCA(t, "server-ca"), clientCA: newCA(t, "client-ca")}
-	srvCert := f.serverCA.issue(t, "server", true)
-	f.processing = f.clientCA.issue(t, "processing", false)
-	f.monitoring = f.clientCA.issue(t, "monitoring", false)
-	f.stranger = f.clientCA.issue(t, "stranger", false)
+	f := &fixture{t: t, logBuf: logBuf}
+	f.server = selfSigned(t, "server")
+	f.processing = selfSigned(t, "processing")
+	f.monitoring = selfSigned(t, "monitoring")
+	f.stranger = selfSigned(t, "stranger")
+	f.stranger2 = selfSigned(t, "stranger2")
 
-	certFile, keyFile := writePEM(t, dir, srvCert)
-	caFile := filepath.Join(dir, "clients-ca.pem")
-	if err := os.WriteFile(caFile, f.clientCA.pem, 0o600); err != nil {
-		t.Fatal(err)
-	}
+	certFile, keyFile := writePEM(t, dir, f.server)
 
 	// Short path: unix socket paths are limited to ~108 bytes.
 	sockDir, err := os.MkdirTemp("", "dvs")
@@ -164,10 +133,9 @@ func startOpts(t *testing.T, mutate func(*config.Server), auditor Auditor) *fixt
 	f.socket = filepath.Join(sockDir, "a.sock")
 
 	conf := config.Server{
-		Listen:       "127.0.0.1:0",
-		CertFile:     certFile,
-		KeyFile:      keyFile,
-		ClientCAFile: caFile,
+		Listen:   "127.0.0.1:0",
+		CertFile: certFile,
+		KeyFile:  keyFile,
 		Clients: []config.Client{
 			{Name: "processing", Role: "processing", Pin: spkiPin(f.processing.Leaf)},
 			{Name: "monitoring", Role: "monitoring", Pin: spkiPin(f.monitoring.Leaf)},
@@ -214,7 +182,14 @@ func startOpts(t *testing.T, mutate func(*config.Server), auditor Auditor) *fixt
 	if auditor == nil {
 		auditor = f.audit
 	}
-	s, err := New(conf, capLog, Handlers{Signer: handler.NewSigner(hd), Admin: handler.NewAdmin(hd)}, auditor)
+	if f.clients, err = clients.New(db, conf.Clients, nil); err != nil {
+		t.Fatal(err)
+	}
+	hd.Clients = f.clients
+	if hd.ServerPin, err = CertPin(certFile, keyFile); err != nil {
+		t.Fatal(err)
+	}
+	s, err := New(conf, capLog, Handlers{Signer: handler.NewSigner(hd), Admin: handler.NewAdmin(hd)}, auditor, f.clients)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -237,10 +212,19 @@ func startOpts(t *testing.T, mutate func(*config.Server), auditor Auditor) *fixt
 	return f
 }
 
+// tcpClient trusts the server by the pin of its certificate, as dv-processing does.
 func (f *fixture) tcpClient(cert *tls.Certificate, mutate func(*tls.Config)) *http.Client {
-	roots := x509.NewCertPool()
-	roots.AddCert(f.serverCA.cert)
-	tc := &tls.Config{RootCAs: roots, MinVersion: tls.VersionTLS12}
+	serverPin := spkiPin(f.server.Leaf)
+	tc := &tls.Config{
+		MinVersion:         tls.VersionTLS12,
+		InsecureSkipVerify: true, //nolint:gosec // verified by pin below
+		VerifyConnection: func(cs tls.ConnectionState) error {
+			if spkiPin(cs.PeerCertificates[0]) != serverPin {
+				return errors.New("server not pinned")
+			}
+			return nil
+		},
+	}
 	if cert != nil {
 		tc.Certificates = []tls.Certificate{*cert}
 	}
@@ -369,13 +353,9 @@ func TestRolesOverTCP(t *testing.T) {
 func TestTLSRejects(t *testing.T) {
 	f := start(t, nil)
 	ctx := context.Background()
-	otherCA := newCA(t, "other-ca")
-	foreign := otherCA.issue(t, "foreign", false)
-
 	cases := map[string]*http.Client{
 		"no client certificate":        f.tcpClient(nil, nil),
-		"CA-issued but not pinned":     f.tcpClient(&f.stranger, nil),
-		"certificate of another CA":    f.tcpClient(&foreign, nil),
+		"not pinned":                   f.tcpClient(&f.stranger, nil),
 		"TLS 1.2 with a pinned client": f.tcpClient(&f.processing, func(c *tls.Config) { c.MaxVersion = tls.VersionTLS12 }),
 	}
 	for name, hc := range cases {
@@ -528,8 +508,7 @@ func TestAdminRoleOnlyOnSocket(t *testing.T) {
 }
 
 func TestAdminRoleRejectedInTCPClients(t *testing.T) {
-	_, err := clientMap([]config.Client{{Name: "x", Role: "admin", Pin: "00"}})
-	if err == nil {
+	if _, err := clients.ParseRole("admin"); err == nil {
 		t.Fatal("admin role in server.clients must be rejected")
 	}
 }

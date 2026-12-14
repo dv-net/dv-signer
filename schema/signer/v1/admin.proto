@@ -70,6 +70,28 @@ service AdminService {
   rpc ResetTOTP(ResetTOTPRequest) returns (ResetTOTPResponse) {
     option (allowed_roles) = ROLE_ADMIN;
   }
+
+  // Open a join token: a client that presents its secret over TCP gets the
+  // given name and role (SignerService.Join). Tokens live in memory only,
+  // are used once and expire; while a token is open, clients with unknown
+  // pins pass the TLS handshake but may call only Join. Requires an
+  // initialized vault. The CLI combines the secret, the server pin and the
+  // address into a join code.
+  rpc CreateJoinToken(CreateJoinTokenRequest) returns (CreateJoinTokenResponse) {
+    option (allowed_roles) = ROLE_ADMIN;
+  }
+
+  // Registered TCP clients: from server.clients in config and joined ones.
+  rpc ListClients(ListClientsRequest) returns (ListClientsResponse) {
+    option (allowed_roles) = ROLE_ADMIN;
+    option idempotency_level = NO_SIDE_EFFECTS;
+  }
+
+  // Remove a joined client; its connections are refused from the next request.
+  // Clients from config are removed by editing the config.
+  rpc RemoveClient(RemoveClientRequest) returns (RemoveClientResponse) {
+    option (allowed_roles) = ROLE_ADMIN;
+  }
 }
 
 // ----- Vault -----
@@ -217,3 +239,54 @@ message ResetTOTPRequest {
 
 // ResetTOTPResponse is empty.
 message ResetTOTPResponse {}
+
+// ----- Clients -----
+
+// CreateJoinTokenRequest describes the client to be joined.
+message CreateJoinTokenRequest {
+  // Client name, shown in the audit log. Default "dv-processing".
+  string name = 1;
+  // ROLE_PROCESSING (default) or ROLE_MONITORING.
+  Role role = 2;
+  // Lifetime of the token in seconds. Default 1800, at most 86400.
+  uint32 ttl_seconds = 3;
+  // Replace joined clients with the same name (a reinstalled processing host
+  // with a new key). Without it a taken name fails the join.
+  bool replace = 4;
+}
+
+// CreateJoinTokenResponse is the token. The secret is shown once.
+message CreateJoinTokenResponse {
+  bytes secret = 1;
+  // sha256 of the server certificate SubjectPublicKeyInfo, 32 bytes.
+  bytes server_pin = 2;
+  google.protobuf.Timestamp expires_at = 3;
+}
+
+// ListClientsRequest is empty.
+message ListClientsRequest {}
+
+// ListClientsResponse lists every registered client.
+message ListClientsResponse {
+  repeated ClientInfo clients = 1;
+}
+
+// ClientInfo is a registered TCP client.
+message ClientInfo {
+  string name = 1;
+  Role role = 2;
+  // Hex sha256 of the client certificate SubjectPublicKeyInfo.
+  string pin = 3;
+  // "config" (server.clients) or "joined".
+  string source = 4;
+  // When it joined; unset for clients from config.
+  google.protobuf.Timestamp created_at = 5;
+}
+
+// RemoveClientRequest names the client by pin.
+message RemoveClientRequest {
+  string pin = 1;
+}
+
+// RemoveClientResponse is empty.
+message RemoveClientResponse {}

@@ -85,16 +85,23 @@ The binary will appear at `bin/dv-signer`.
 
 **Run locally**
 ```bash
+# a self-signed server certificate: clients trust it by its pin, there is no CA
+openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes \
+  -keyout server.key -out server.pem -days 36500 -subj /CN=dv-signer
+
 cp config.template.yaml config.yaml
-# edit config.yaml: TLS files, processing client pin, enabled networks
+# edit config.yaml: server.cert_file / key_file, admin_uids, enabled networks
 
 make start
 ```
 
-In another terminal, create and unlock the vault:
+In another terminal, create the vault and connect dv-processing:
 ```bash
 dv-signer admin --socket <server.admin_socket> init
-dv-signer admin --socket <server.admin_socket> unlock
+dv-signer admin --socket <server.admin_socket> join-token --addr 127.0.0.1:9443
+
+# on the processing host, with the printed code:
+dv-processing signer join -c config.yaml <code>
 ```
 
 > ℹ️ The master password is entered only from the terminal: never from the config, environment or flags. The signer refuses to run as root.
@@ -111,7 +118,9 @@ dv-signer admin --socket <server.admin_socket> unlock
   - `list-keys [--owner <ref>]` — list keys;
   - `reset-totp <key_id>` — reset the TOTP of a key;
   - `export-mnemonic <key_id>` — show a mnemonic in the terminal (master password required again, rate limited, audited);
-  - `import-owners [--check] [--out <file>] <file>` — migrate owners from dv-processing.
+  - `import-owners [--check] [--out <file>] <file>` — migrate owners from dv-processing;
+  - `join-token --addr <host:port> [--name] [--role] [--ttl] [--replace]` — print a one-time code that connects a client;
+  - `clients`, `remove-client <pin|name>` — list and remove connected clients.
 - `dv-signer config` — validate config, generate envs and template.
 - `dv-signer audit-check` — check the audit log for missing records.
 - `dv-signer version` — print the current version.
@@ -179,7 +188,19 @@ cp /etc/dv-signer/config.template.yaml /etc/dv-signer/config.yaml
 # edit config.yaml
 systemctl enable --now dv-signer
 dv-signer admin init
+dv-signer admin join-token --addr <this host>:9443   # then on processing: dv-processing signer join <code>
 ```
+
+The DV install script does all of this, see below.
+
+**Connecting clients**
+
+Clients are trusted only by the pin (sha256 of the public key) of their TLS certificate; neither side uses a CA.
+`dv-signer admin join-token` prints a code with the signer address, the pin of its certificate and a one-time secret.
+`dv-processing signer join <code>` creates the processing key on its own host, verifies the signer by the pin,
+presents the secret and stores the signer identity in its config; the signer stores the pin of the processing
+certificate. No private key leaves its host. A code is used once, expires (30 minutes by default) and is
+cancelled by a restart; while a code is open, unknown clients may call only `Join`.
 
 Release builds refuse to start when the binary, config or TLS files are writable by the signer user.
 
@@ -189,7 +210,7 @@ Release builds refuse to start when the binary, config or TLS files are writable
 
 1. 🔒 **Keys stay inside** — no API method returns a mnemonic, seed or private key; the only export is an admin command on the signer host.
 2. 🔑 **Encrypted vault** — secrets are encrypted with a data key protected by the master password; after a restart the signer is locked until an operator unlocks it.
-3. ✍️ **mTLS and roles** — every client is pinned by its certificate, every method has an explicit list of allowed roles.
+3. ✍️ **mTLS and roles** — both sides are pinned by the public keys of their certificates (no CA), clients join with a one-time code, every method has an explicit list of allowed roles.
 4. 🛡️ **Two-factor authentication** — TOTP is verified by the signer itself.
 5. 🧾 **Audit** — every call is logged with a sequence number, gaps are detected by `audit-check`.
 6. 🧱 **Hardened process** — no core dumps or ptrace, a sandboxed systemd unit, no root.

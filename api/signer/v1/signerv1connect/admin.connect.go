@@ -54,6 +54,15 @@ const (
 	AdminServiceImportOwnerProcedure = "/signer.v1.AdminService/ImportOwner"
 	// AdminServiceResetTOTPProcedure is the fully-qualified name of the AdminService's ResetTOTP RPC.
 	AdminServiceResetTOTPProcedure = "/signer.v1.AdminService/ResetTOTP"
+	// AdminServiceCreateJoinTokenProcedure is the fully-qualified name of the AdminService's
+	// CreateJoinToken RPC.
+	AdminServiceCreateJoinTokenProcedure = "/signer.v1.AdminService/CreateJoinToken"
+	// AdminServiceListClientsProcedure is the fully-qualified name of the AdminService's ListClients
+	// RPC.
+	AdminServiceListClientsProcedure = "/signer.v1.AdminService/ListClients"
+	// AdminServiceRemoveClientProcedure is the fully-qualified name of the AdminService's RemoveClient
+	// RPC.
+	AdminServiceRemoveClientProcedure = "/signer.v1.AdminService/RemoveClient"
 )
 
 // AdminServiceClient is a client for the signer.v1.AdminService service.
@@ -91,6 +100,18 @@ type AdminServiceClient interface {
 	// Delete the TOTP secret of a key (lost phone): processing can enroll again.
 	// The only way to replace a confirmed TOTP.
 	ResetTOTP(context.Context, *connect.Request[v1.ResetTOTPRequest]) (*connect.Response[v1.ResetTOTPResponse], error)
+	// Open a join token: a client that presents its secret over TCP gets the
+	// given name and role (SignerService.Join). Tokens live in memory only,
+	// are used once and expire; while a token is open, clients with unknown
+	// pins pass the TLS handshake but may call only Join. Requires an
+	// initialized vault. The CLI combines the secret, the server pin and the
+	// address into a join code.
+	CreateJoinToken(context.Context, *connect.Request[v1.CreateJoinTokenRequest]) (*connect.Response[v1.CreateJoinTokenResponse], error)
+	// Registered TCP clients: from server.clients in config and joined ones.
+	ListClients(context.Context, *connect.Request[v1.ListClientsRequest]) (*connect.Response[v1.ListClientsResponse], error)
+	// Remove a joined client; its connections are refused from the next request.
+	// Clients from config are removed by editing the config.
+	RemoveClient(context.Context, *connect.Request[v1.RemoveClientRequest]) (*connect.Response[v1.RemoveClientResponse], error)
 }
 
 // NewAdminServiceClient constructs a client for the signer.v1.AdminService service. By default, it
@@ -159,6 +180,25 @@ func NewAdminServiceClient(httpClient connect.HTTPClient, baseURL string, opts .
 			connect.WithSchema(adminServiceMethods.ByName("ResetTOTP")),
 			connect.WithClientOptions(opts...),
 		),
+		createJoinToken: connect.NewClient[v1.CreateJoinTokenRequest, v1.CreateJoinTokenResponse](
+			httpClient,
+			baseURL+AdminServiceCreateJoinTokenProcedure,
+			connect.WithSchema(adminServiceMethods.ByName("CreateJoinToken")),
+			connect.WithClientOptions(opts...),
+		),
+		listClients: connect.NewClient[v1.ListClientsRequest, v1.ListClientsResponse](
+			httpClient,
+			baseURL+AdminServiceListClientsProcedure,
+			connect.WithSchema(adminServiceMethods.ByName("ListClients")),
+			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+			connect.WithClientOptions(opts...),
+		),
+		removeClient: connect.NewClient[v1.RemoveClientRequest, v1.RemoveClientResponse](
+			httpClient,
+			baseURL+AdminServiceRemoveClientProcedure,
+			connect.WithSchema(adminServiceMethods.ByName("RemoveClient")),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
@@ -173,6 +213,9 @@ type adminServiceClient struct {
 	listKeys             *connect.Client[v1.ListKeysRequest, v1.ListKeysResponse]
 	importOwner          *connect.Client[v1.ImportOwnerRequest, v1.ImportOwnerResponse]
 	resetTOTP            *connect.Client[v1.ResetTOTPRequest, v1.ResetTOTPResponse]
+	createJoinToken      *connect.Client[v1.CreateJoinTokenRequest, v1.CreateJoinTokenResponse]
+	listClients          *connect.Client[v1.ListClientsRequest, v1.ListClientsResponse]
+	removeClient         *connect.Client[v1.RemoveClientRequest, v1.RemoveClientResponse]
 }
 
 // Init calls signer.v1.AdminService.Init.
@@ -220,6 +263,21 @@ func (c *adminServiceClient) ResetTOTP(ctx context.Context, req *connect.Request
 	return c.resetTOTP.CallUnary(ctx, req)
 }
 
+// CreateJoinToken calls signer.v1.AdminService.CreateJoinToken.
+func (c *adminServiceClient) CreateJoinToken(ctx context.Context, req *connect.Request[v1.CreateJoinTokenRequest]) (*connect.Response[v1.CreateJoinTokenResponse], error) {
+	return c.createJoinToken.CallUnary(ctx, req)
+}
+
+// ListClients calls signer.v1.AdminService.ListClients.
+func (c *adminServiceClient) ListClients(ctx context.Context, req *connect.Request[v1.ListClientsRequest]) (*connect.Response[v1.ListClientsResponse], error) {
+	return c.listClients.CallUnary(ctx, req)
+}
+
+// RemoveClient calls signer.v1.AdminService.RemoveClient.
+func (c *adminServiceClient) RemoveClient(ctx context.Context, req *connect.Request[v1.RemoveClientRequest]) (*connect.Response[v1.RemoveClientResponse], error) {
+	return c.removeClient.CallUnary(ctx, req)
+}
+
 // AdminServiceHandler is an implementation of the signer.v1.AdminService service.
 type AdminServiceHandler interface {
 	// Create a new vault. Only allowed in VAULT_STATE_UNINITIALIZED.
@@ -255,6 +313,18 @@ type AdminServiceHandler interface {
 	// Delete the TOTP secret of a key (lost phone): processing can enroll again.
 	// The only way to replace a confirmed TOTP.
 	ResetTOTP(context.Context, *connect.Request[v1.ResetTOTPRequest]) (*connect.Response[v1.ResetTOTPResponse], error)
+	// Open a join token: a client that presents its secret over TCP gets the
+	// given name and role (SignerService.Join). Tokens live in memory only,
+	// are used once and expire; while a token is open, clients with unknown
+	// pins pass the TLS handshake but may call only Join. Requires an
+	// initialized vault. The CLI combines the secret, the server pin and the
+	// address into a join code.
+	CreateJoinToken(context.Context, *connect.Request[v1.CreateJoinTokenRequest]) (*connect.Response[v1.CreateJoinTokenResponse], error)
+	// Registered TCP clients: from server.clients in config and joined ones.
+	ListClients(context.Context, *connect.Request[v1.ListClientsRequest]) (*connect.Response[v1.ListClientsResponse], error)
+	// Remove a joined client; its connections are refused from the next request.
+	// Clients from config are removed by editing the config.
+	RemoveClient(context.Context, *connect.Request[v1.RemoveClientRequest]) (*connect.Response[v1.RemoveClientResponse], error)
 }
 
 // NewAdminServiceHandler builds an HTTP handler from the service implementation. It returns the
@@ -319,6 +389,25 @@ func NewAdminServiceHandler(svc AdminServiceHandler, opts ...connect.HandlerOpti
 		connect.WithSchema(adminServiceMethods.ByName("ResetTOTP")),
 		connect.WithHandlerOptions(opts...),
 	)
+	adminServiceCreateJoinTokenHandler := connect.NewUnaryHandler(
+		AdminServiceCreateJoinTokenProcedure,
+		svc.CreateJoinToken,
+		connect.WithSchema(adminServiceMethods.ByName("CreateJoinToken")),
+		connect.WithHandlerOptions(opts...),
+	)
+	adminServiceListClientsHandler := connect.NewUnaryHandler(
+		AdminServiceListClientsProcedure,
+		svc.ListClients,
+		connect.WithSchema(adminServiceMethods.ByName("ListClients")),
+		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+		connect.WithHandlerOptions(opts...),
+	)
+	adminServiceRemoveClientHandler := connect.NewUnaryHandler(
+		AdminServiceRemoveClientProcedure,
+		svc.RemoveClient,
+		connect.WithSchema(adminServiceMethods.ByName("RemoveClient")),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/signer.v1.AdminService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case AdminServiceInitProcedure:
@@ -339,6 +428,12 @@ func NewAdminServiceHandler(svc AdminServiceHandler, opts ...connect.HandlerOpti
 			adminServiceImportOwnerHandler.ServeHTTP(w, r)
 		case AdminServiceResetTOTPProcedure:
 			adminServiceResetTOTPHandler.ServeHTTP(w, r)
+		case AdminServiceCreateJoinTokenProcedure:
+			adminServiceCreateJoinTokenHandler.ServeHTTP(w, r)
+		case AdminServiceListClientsProcedure:
+			adminServiceListClientsHandler.ServeHTTP(w, r)
+		case AdminServiceRemoveClientProcedure:
+			adminServiceRemoveClientHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -382,4 +477,16 @@ func (UnimplementedAdminServiceHandler) ImportOwner(context.Context, *connect.Re
 
 func (UnimplementedAdminServiceHandler) ResetTOTP(context.Context, *connect.Request[v1.ResetTOTPRequest]) (*connect.Response[v1.ResetTOTPResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("signer.v1.AdminService.ResetTOTP is not implemented"))
+}
+
+func (UnimplementedAdminServiceHandler) CreateJoinToken(context.Context, *connect.Request[v1.CreateJoinTokenRequest]) (*connect.Response[v1.CreateJoinTokenResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("signer.v1.AdminService.CreateJoinToken is not implemented"))
+}
+
+func (UnimplementedAdminServiceHandler) ListClients(context.Context, *connect.Request[v1.ListClientsRequest]) (*connect.Response[v1.ListClientsResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("signer.v1.AdminService.ListClients is not implemented"))
+}
+
+func (UnimplementedAdminServiceHandler) RemoveClient(context.Context, *connect.Request[v1.RemoveClientRequest]) (*connect.Response[v1.RemoveClientResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("signer.v1.AdminService.RemoveClient is not implemented"))
 }

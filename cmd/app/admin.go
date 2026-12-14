@@ -67,6 +67,9 @@ func adminCMD() *cli.Command {
 			importOwnersCMD(),
 			listKeysCMD(),
 			exportMnemonicCMD(),
+			joinTokenCMD(),
+			clientsCMD(),
+			removeClientCMD(),
 		},
 	}
 }

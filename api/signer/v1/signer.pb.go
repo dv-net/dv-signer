@@ -199,6 +199,115 @@ func (x *StatusResponse) GetIdentityPublicKey() []byte {
 	return nil
 }
 
+// JoinRequest carries the secret of the join code.
+type JoinRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Secret        []byte                 `protobuf:"bytes,1,opt,name=secret,proto3" json:"secret,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *JoinRequest) Reset() {
+	*x = JoinRequest{}
+	mi := &file_signer_v1_signer_proto_msgTypes[2]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *JoinRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*JoinRequest) ProtoMessage() {}
+
+func (x *JoinRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_signer_v1_signer_proto_msgTypes[2]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use JoinRequest.ProtoReflect.Descriptor instead.
+func (*JoinRequest) Descriptor() ([]byte, []int) {
+	return file_signer_v1_signer_proto_rawDescGZIP(), []int{2}
+}
+
+func (x *JoinRequest) GetSecret() []byte {
+	if x != nil {
+		return x.Secret
+	}
+	return nil
+}
+
+// JoinResponse is the registration of the calling client.
+type JoinResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Ed25519 identity public key of the signer, 32 bytes: the client puts it
+	// in its config. Trusted because the server was verified by the pin of the
+	// join code.
+	IdentityPublicKey []byte `protobuf:"bytes,1,opt,name=identity_public_key,json=identityPublicKey,proto3" json:"identity_public_key,omitempty"`
+	ClientName        string `protobuf:"bytes,2,opt,name=client_name,json=clientName,proto3" json:"client_name,omitempty"`
+	Role              Role   `protobuf:"varint,3,opt,name=role,proto3,enum=signer.v1.Role" json:"role,omitempty"`
+	unknownFields     protoimpl.UnknownFields
+	sizeCache         protoimpl.SizeCache
+}
+
+func (x *JoinResponse) Reset() {
+	*x = JoinResponse{}
+	mi := &file_signer_v1_signer_proto_msgTypes[3]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *JoinResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*JoinResponse) ProtoMessage() {}
+
+func (x *JoinResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_signer_v1_signer_proto_msgTypes[3]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use JoinResponse.ProtoReflect.Descriptor instead.
+func (*JoinResponse) Descriptor() ([]byte, []int) {
+	return file_signer_v1_signer_proto_rawDescGZIP(), []int{3}
+}
+
+func (x *JoinResponse) GetIdentityPublicKey() []byte {
+	if x != nil {
+		return x.IdentityPublicKey
+	}
+	return nil
+}
+
+func (x *JoinResponse) GetClientName() string {
+	if x != nil {
+		return x.ClientName
+	}
+	return ""
+}
+
+func (x *JoinResponse) GetRole() Role {
+	if x != nil {
+		return x.Role
+	}
+	return Role_ROLE_UNSPECIFIED
+}
+
 // GetImportKeyRequest is empty.
 type GetImportKeyRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
@@ -208,7 +317,7 @@ type GetImportKeyRequest struct {
 
 func (x *GetImportKeyRequest) Reset() {
 	*x = GetImportKeyRequest{}
-	mi := &file_signer_v1_signer_proto_msgTypes[2]
+	mi := &file_signer_v1_signer_proto_msgTypes[4]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -220,7 +329,7 @@ func (x *GetImportKeyRequest) String() string {
 func (*GetImportKeyRequest) ProtoMessage() {}
 
 func (x *GetImportKeyRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_signer_v1_signer_proto_msgTypes[2]
+	mi := &file_signer_v1_signer_proto_msgTypes[4]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -233,7 +342,7 @@ func (x *GetImportKeyRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetImportKeyRequest.ProtoReflect.Descriptor instead.
 func (*GetImportKeyRequest) Descriptor() ([]byte, []int) {
-	return file_signer_v1_signer_proto_rawDescGZIP(), []int{2}
+	return file_signer_v1_signer_proto_rawDescGZIP(), []int{4}
 }
 
 // GetImportKeyResponse carries the current HPKE recipient key.
@@ -273,7 +382,7 @@ type GetImportKeyResponse struct {
 
 func (x *GetImportKeyResponse) Reset() {
 	*x = GetImportKeyResponse{}
-	mi := &file_signer_v1_signer_proto_msgTypes[3]
+	mi := &file_signer_v1_signer_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -285,7 +394,7 @@ func (x *GetImportKeyResponse) String() string {
 func (*GetImportKeyResponse) ProtoMessage() {}
 
 func (x *GetImportKeyResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_signer_v1_signer_proto_msgTypes[3]
+	mi := &file_signer_v1_signer_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -298,7 +407,7 @@ func (x *GetImportKeyResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetImportKeyResponse.ProtoReflect.Descriptor instead.
 func (*GetImportKeyResponse) Descriptor() ([]byte, []int) {
-	return file_signer_v1_signer_proto_rawDescGZIP(), []int{3}
+	return file_signer_v1_signer_proto_rawDescGZIP(), []int{5}
 }
 
 func (x *GetImportKeyResponse) GetPublicKey() []byte {
@@ -371,7 +480,7 @@ type CreateKeyRequest struct {
 
 func (x *CreateKeyRequest) Reset() {
 	*x = CreateKeyRequest{}
-	mi := &file_signer_v1_signer_proto_msgTypes[4]
+	mi := &file_signer_v1_signer_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -383,7 +492,7 @@ func (x *CreateKeyRequest) String() string {
 func (*CreateKeyRequest) ProtoMessage() {}
 
 func (x *CreateKeyRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_signer_v1_signer_proto_msgTypes[4]
+	mi := &file_signer_v1_signer_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -396,7 +505,7 @@ func (x *CreateKeyRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateKeyRequest.ProtoReflect.Descriptor instead.
 func (*CreateKeyRequest) Descriptor() ([]byte, []int) {
-	return file_signer_v1_signer_proto_rawDescGZIP(), []int{4}
+	return file_signer_v1_signer_proto_rawDescGZIP(), []int{6}
 }
 
 func (x *CreateKeyRequest) GetIdempotencyKey() string {
@@ -473,7 +582,7 @@ type GenerateKey struct {
 
 func (x *GenerateKey) Reset() {
 	*x = GenerateKey{}
-	mi := &file_signer_v1_signer_proto_msgTypes[5]
+	mi := &file_signer_v1_signer_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -485,7 +594,7 @@ func (x *GenerateKey) String() string {
 func (*GenerateKey) ProtoMessage() {}
 
 func (x *GenerateKey) ProtoReflect() protoreflect.Message {
-	mi := &file_signer_v1_signer_proto_msgTypes[5]
+	mi := &file_signer_v1_signer_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -498,7 +607,7 @@ func (x *GenerateKey) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GenerateKey.ProtoReflect.Descriptor instead.
 func (*GenerateKey) Descriptor() ([]byte, []int) {
-	return file_signer_v1_signer_proto_rawDescGZIP(), []int{5}
+	return file_signer_v1_signer_proto_rawDescGZIP(), []int{7}
 }
 
 func (x *GenerateKey) GetWordCount() uint32 {
@@ -523,7 +632,7 @@ type ImportKey struct {
 
 func (x *ImportKey) Reset() {
 	*x = ImportKey{}
-	mi := &file_signer_v1_signer_proto_msgTypes[6]
+	mi := &file_signer_v1_signer_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -535,7 +644,7 @@ func (x *ImportKey) String() string {
 func (*ImportKey) ProtoMessage() {}
 
 func (x *ImportKey) ProtoReflect() protoreflect.Message {
-	mi := &file_signer_v1_signer_proto_msgTypes[6]
+	mi := &file_signer_v1_signer_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -548,7 +657,7 @@ func (x *ImportKey) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ImportKey.ProtoReflect.Descriptor instead.
 func (*ImportKey) Descriptor() ([]byte, []int) {
-	return file_signer_v1_signer_proto_rawDescGZIP(), []int{6}
+	return file_signer_v1_signer_proto_rawDescGZIP(), []int{8}
 }
 
 func (x *ImportKey) GetSealedBlob() []byte {
@@ -586,7 +695,7 @@ type ImportPayload struct {
 
 func (x *ImportPayload) Reset() {
 	*x = ImportPayload{}
-	mi := &file_signer_v1_signer_proto_msgTypes[7]
+	mi := &file_signer_v1_signer_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -598,7 +707,7 @@ func (x *ImportPayload) String() string {
 func (*ImportPayload) ProtoMessage() {}
 
 func (x *ImportPayload) ProtoReflect() protoreflect.Message {
-	mi := &file_signer_v1_signer_proto_msgTypes[7]
+	mi := &file_signer_v1_signer_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -611,7 +720,7 @@ func (x *ImportPayload) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ImportPayload.ProtoReflect.Descriptor instead.
 func (*ImportPayload) Descriptor() ([]byte, []int) {
-	return file_signer_v1_signer_proto_rawDescGZIP(), []int{7}
+	return file_signer_v1_signer_proto_rawDescGZIP(), []int{9}
 }
 
 func (x *ImportPayload) GetMnemonic() []byte {
@@ -648,7 +757,7 @@ type CreateKeyResponse struct {
 
 func (x *CreateKeyResponse) Reset() {
 	*x = CreateKeyResponse{}
-	mi := &file_signer_v1_signer_proto_msgTypes[8]
+	mi := &file_signer_v1_signer_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -660,7 +769,7 @@ func (x *CreateKeyResponse) String() string {
 func (*CreateKeyResponse) ProtoMessage() {}
 
 func (x *CreateKeyResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_signer_v1_signer_proto_msgTypes[8]
+	mi := &file_signer_v1_signer_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -673,7 +782,7 @@ func (x *CreateKeyResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateKeyResponse.ProtoReflect.Descriptor instead.
 func (*CreateKeyResponse) Descriptor() ([]byte, []int) {
-	return file_signer_v1_signer_proto_rawDescGZIP(), []int{8}
+	return file_signer_v1_signer_proto_rawDescGZIP(), []int{10}
 }
 
 func (x *CreateKeyResponse) GetKeyId() string {
@@ -727,7 +836,7 @@ type MigrateOwnerRequest struct {
 
 func (x *MigrateOwnerRequest) Reset() {
 	*x = MigrateOwnerRequest{}
-	mi := &file_signer_v1_signer_proto_msgTypes[9]
+	mi := &file_signer_v1_signer_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -739,7 +848,7 @@ func (x *MigrateOwnerRequest) String() string {
 func (*MigrateOwnerRequest) ProtoMessage() {}
 
 func (x *MigrateOwnerRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_signer_v1_signer_proto_msgTypes[9]
+	mi := &file_signer_v1_signer_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -752,7 +861,7 @@ func (x *MigrateOwnerRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MigrateOwnerRequest.ProtoReflect.Descriptor instead.
 func (*MigrateOwnerRequest) Descriptor() ([]byte, []int) {
-	return file_signer_v1_signer_proto_rawDescGZIP(), []int{9}
+	return file_signer_v1_signer_proto_rawDescGZIP(), []int{11}
 }
 
 func (x *MigrateOwnerRequest) GetOwnerRef() string {
@@ -811,7 +920,7 @@ type MigrationPayload struct {
 
 func (x *MigrationPayload) Reset() {
 	*x = MigrationPayload{}
-	mi := &file_signer_v1_signer_proto_msgTypes[10]
+	mi := &file_signer_v1_signer_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -823,7 +932,7 @@ func (x *MigrationPayload) String() string {
 func (*MigrationPayload) ProtoMessage() {}
 
 func (x *MigrationPayload) ProtoReflect() protoreflect.Message {
-	mi := &file_signer_v1_signer_proto_msgTypes[10]
+	mi := &file_signer_v1_signer_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -836,7 +945,7 @@ func (x *MigrationPayload) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MigrationPayload.ProtoReflect.Descriptor instead.
 func (*MigrationPayload) Descriptor() ([]byte, []int) {
-	return file_signer_v1_signer_proto_rawDescGZIP(), []int{10}
+	return file_signer_v1_signer_proto_rawDescGZIP(), []int{12}
 }
 
 func (x *MigrationPayload) GetMnemonic() []byte {
@@ -874,7 +983,7 @@ type MigrateOwnerResponse struct {
 
 func (x *MigrateOwnerResponse) Reset() {
 	*x = MigrateOwnerResponse{}
-	mi := &file_signer_v1_signer_proto_msgTypes[11]
+	mi := &file_signer_v1_signer_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -886,7 +995,7 @@ func (x *MigrateOwnerResponse) String() string {
 func (*MigrateOwnerResponse) ProtoMessage() {}
 
 func (x *MigrateOwnerResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_signer_v1_signer_proto_msgTypes[11]
+	mi := &file_signer_v1_signer_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -899,7 +1008,7 @@ func (x *MigrateOwnerResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MigrateOwnerResponse.ProtoReflect.Descriptor instead.
 func (*MigrateOwnerResponse) Descriptor() ([]byte, []int) {
-	return file_signer_v1_signer_proto_rawDescGZIP(), []int{11}
+	return file_signer_v1_signer_proto_rawDescGZIP(), []int{13}
 }
 
 func (x *MigrateOwnerResponse) GetKeyId() string {
@@ -940,7 +1049,7 @@ type GetAccountPublicKeysRequest struct {
 
 func (x *GetAccountPublicKeysRequest) Reset() {
 	*x = GetAccountPublicKeysRequest{}
-	mi := &file_signer_v1_signer_proto_msgTypes[12]
+	mi := &file_signer_v1_signer_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -952,7 +1061,7 @@ func (x *GetAccountPublicKeysRequest) String() string {
 func (*GetAccountPublicKeysRequest) ProtoMessage() {}
 
 func (x *GetAccountPublicKeysRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_signer_v1_signer_proto_msgTypes[12]
+	mi := &file_signer_v1_signer_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -965,7 +1074,7 @@ func (x *GetAccountPublicKeysRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetAccountPublicKeysRequest.ProtoReflect.Descriptor instead.
 func (*GetAccountPublicKeysRequest) Descriptor() ([]byte, []int) {
-	return file_signer_v1_signer_proto_rawDescGZIP(), []int{12}
+	return file_signer_v1_signer_proto_rawDescGZIP(), []int{14}
 }
 
 func (x *GetAccountPublicKeysRequest) GetKeyId() string {
@@ -987,7 +1096,7 @@ type GetAccountPublicKeysResponse struct {
 
 func (x *GetAccountPublicKeysResponse) Reset() {
 	*x = GetAccountPublicKeysResponse{}
-	mi := &file_signer_v1_signer_proto_msgTypes[13]
+	mi := &file_signer_v1_signer_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -999,7 +1108,7 @@ func (x *GetAccountPublicKeysResponse) String() string {
 func (*GetAccountPublicKeysResponse) ProtoMessage() {}
 
 func (x *GetAccountPublicKeysResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_signer_v1_signer_proto_msgTypes[13]
+	mi := &file_signer_v1_signer_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1012,7 +1121,7 @@ func (x *GetAccountPublicKeysResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetAccountPublicKeysResponse.ProtoReflect.Descriptor instead.
 func (*GetAccountPublicKeysResponse) Descriptor() ([]byte, []int) {
-	return file_signer_v1_signer_proto_rawDescGZIP(), []int{13}
+	return file_signer_v1_signer_proto_rawDescGZIP(), []int{15}
 }
 
 func (x *GetAccountPublicKeysResponse) GetAccountPublicKeys() []*AccountPublicKey {
@@ -1041,7 +1150,7 @@ type DeriveAddressesRequest struct {
 
 func (x *DeriveAddressesRequest) Reset() {
 	*x = DeriveAddressesRequest{}
-	mi := &file_signer_v1_signer_proto_msgTypes[14]
+	mi := &file_signer_v1_signer_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1053,7 +1162,7 @@ func (x *DeriveAddressesRequest) String() string {
 func (*DeriveAddressesRequest) ProtoMessage() {}
 
 func (x *DeriveAddressesRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_signer_v1_signer_proto_msgTypes[14]
+	mi := &file_signer_v1_signer_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1066,7 +1175,7 @@ func (x *DeriveAddressesRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeriveAddressesRequest.ProtoReflect.Descriptor instead.
 func (*DeriveAddressesRequest) Descriptor() ([]byte, []int) {
-	return file_signer_v1_signer_proto_rawDescGZIP(), []int{14}
+	return file_signer_v1_signer_proto_rawDescGZIP(), []int{16}
 }
 
 func (x *DeriveAddressesRequest) GetKeyId() string {
@@ -1093,7 +1202,7 @@ type DeriveAddressesResponse struct {
 
 func (x *DeriveAddressesResponse) Reset() {
 	*x = DeriveAddressesResponse{}
-	mi := &file_signer_v1_signer_proto_msgTypes[15]
+	mi := &file_signer_v1_signer_proto_msgTypes[17]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1105,7 +1214,7 @@ func (x *DeriveAddressesResponse) String() string {
 func (*DeriveAddressesResponse) ProtoMessage() {}
 
 func (x *DeriveAddressesResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_signer_v1_signer_proto_msgTypes[15]
+	mi := &file_signer_v1_signer_proto_msgTypes[17]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1118,7 +1227,7 @@ func (x *DeriveAddressesResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeriveAddressesResponse.ProtoReflect.Descriptor instead.
 func (*DeriveAddressesResponse) Descriptor() ([]byte, []int) {
-	return file_signer_v1_signer_proto_rawDescGZIP(), []int{15}
+	return file_signer_v1_signer_proto_rawDescGZIP(), []int{17}
 }
 
 func (x *DeriveAddressesResponse) GetAddresses() []*DerivedAddress {
@@ -1141,7 +1250,7 @@ type DerivedAddress struct {
 
 func (x *DerivedAddress) Reset() {
 	*x = DerivedAddress{}
-	mi := &file_signer_v1_signer_proto_msgTypes[16]
+	mi := &file_signer_v1_signer_proto_msgTypes[18]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1153,7 +1262,7 @@ func (x *DerivedAddress) String() string {
 func (*DerivedAddress) ProtoMessage() {}
 
 func (x *DerivedAddress) ProtoReflect() protoreflect.Message {
-	mi := &file_signer_v1_signer_proto_msgTypes[16]
+	mi := &file_signer_v1_signer_proto_msgTypes[18]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1166,7 +1275,7 @@ func (x *DerivedAddress) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DerivedAddress.ProtoReflect.Descriptor instead.
 func (*DerivedAddress) Descriptor() ([]byte, []int) {
-	return file_signer_v1_signer_proto_rawDescGZIP(), []int{16}
+	return file_signer_v1_signer_proto_rawDescGZIP(), []int{18}
 }
 
 func (x *DerivedAddress) GetDerivation() *Derivation {
@@ -1223,7 +1332,7 @@ type SignBitcoinLikeRequest struct {
 
 func (x *SignBitcoinLikeRequest) Reset() {
 	*x = SignBitcoinLikeRequest{}
-	mi := &file_signer_v1_signer_proto_msgTypes[17]
+	mi := &file_signer_v1_signer_proto_msgTypes[19]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1235,7 +1344,7 @@ func (x *SignBitcoinLikeRequest) String() string {
 func (*SignBitcoinLikeRequest) ProtoMessage() {}
 
 func (x *SignBitcoinLikeRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_signer_v1_signer_proto_msgTypes[17]
+	mi := &file_signer_v1_signer_proto_msgTypes[19]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1248,7 +1357,7 @@ func (x *SignBitcoinLikeRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SignBitcoinLikeRequest.ProtoReflect.Descriptor instead.
 func (*SignBitcoinLikeRequest) Descriptor() ([]byte, []int) {
-	return file_signer_v1_signer_proto_rawDescGZIP(), []int{17}
+	return file_signer_v1_signer_proto_rawDescGZIP(), []int{19}
 }
 
 func (x *SignBitcoinLikeRequest) GetCtx() *SignContext {
@@ -1317,7 +1426,7 @@ type RefundSource struct {
 
 func (x *RefundSource) Reset() {
 	*x = RefundSource{}
-	mi := &file_signer_v1_signer_proto_msgTypes[18]
+	mi := &file_signer_v1_signer_proto_msgTypes[20]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1329,7 +1438,7 @@ func (x *RefundSource) String() string {
 func (*RefundSource) ProtoMessage() {}
 
 func (x *RefundSource) ProtoReflect() protoreflect.Message {
-	mi := &file_signer_v1_signer_proto_msgTypes[18]
+	mi := &file_signer_v1_signer_proto_msgTypes[20]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1342,7 +1451,7 @@ func (x *RefundSource) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RefundSource.ProtoReflect.Descriptor instead.
 func (*RefundSource) Descriptor() ([]byte, []int) {
-	return file_signer_v1_signer_proto_rawDescGZIP(), []int{18}
+	return file_signer_v1_signer_proto_rawDescGZIP(), []int{20}
 }
 
 func (x *RefundSource) GetSourceTx() []byte {
@@ -1378,7 +1487,7 @@ type TxInput struct {
 
 func (x *TxInput) Reset() {
 	*x = TxInput{}
-	mi := &file_signer_v1_signer_proto_msgTypes[19]
+	mi := &file_signer_v1_signer_proto_msgTypes[21]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1390,7 +1499,7 @@ func (x *TxInput) String() string {
 func (*TxInput) ProtoMessage() {}
 
 func (x *TxInput) ProtoReflect() protoreflect.Message {
-	mi := &file_signer_v1_signer_proto_msgTypes[19]
+	mi := &file_signer_v1_signer_proto_msgTypes[21]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1403,7 +1512,7 @@ func (x *TxInput) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TxInput.ProtoReflect.Descriptor instead.
 func (*TxInput) Descriptor() ([]byte, []int) {
-	return file_signer_v1_signer_proto_rawDescGZIP(), []int{19}
+	return file_signer_v1_signer_proto_rawDescGZIP(), []int{21}
 }
 
 func (x *TxInput) GetPrevTxid() string {
@@ -1463,7 +1572,7 @@ type TxOutput struct {
 
 func (x *TxOutput) Reset() {
 	*x = TxOutput{}
-	mi := &file_signer_v1_signer_proto_msgTypes[20]
+	mi := &file_signer_v1_signer_proto_msgTypes[22]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1475,7 +1584,7 @@ func (x *TxOutput) String() string {
 func (*TxOutput) ProtoMessage() {}
 
 func (x *TxOutput) ProtoReflect() protoreflect.Message {
-	mi := &file_signer_v1_signer_proto_msgTypes[20]
+	mi := &file_signer_v1_signer_proto_msgTypes[22]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1488,7 +1597,7 @@ func (x *TxOutput) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TxOutput.ProtoReflect.Descriptor instead.
 func (*TxOutput) Descriptor() ([]byte, []int) {
-	return file_signer_v1_signer_proto_rawDescGZIP(), []int{20}
+	return file_signer_v1_signer_proto_rawDescGZIP(), []int{22}
 }
 
 func (x *TxOutput) GetAmount() uint64 {
@@ -1556,7 +1665,7 @@ type SignBitcoinLikeResponse struct {
 
 func (x *SignBitcoinLikeResponse) Reset() {
 	*x = SignBitcoinLikeResponse{}
-	mi := &file_signer_v1_signer_proto_msgTypes[21]
+	mi := &file_signer_v1_signer_proto_msgTypes[23]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1568,7 +1677,7 @@ func (x *SignBitcoinLikeResponse) String() string {
 func (*SignBitcoinLikeResponse) ProtoMessage() {}
 
 func (x *SignBitcoinLikeResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_signer_v1_signer_proto_msgTypes[21]
+	mi := &file_signer_v1_signer_proto_msgTypes[23]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1581,7 +1690,7 @@ func (x *SignBitcoinLikeResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SignBitcoinLikeResponse.ProtoReflect.Descriptor instead.
 func (*SignBitcoinLikeResponse) Descriptor() ([]byte, []int) {
-	return file_signer_v1_signer_proto_rawDescGZIP(), []int{21}
+	return file_signer_v1_signer_proto_rawDescGZIP(), []int{23}
 }
 
 func (x *SignBitcoinLikeResponse) GetSignedTx() []byte {
@@ -1624,7 +1733,7 @@ type SignEVMRequest struct {
 
 func (x *SignEVMRequest) Reset() {
 	*x = SignEVMRequest{}
-	mi := &file_signer_v1_signer_proto_msgTypes[22]
+	mi := &file_signer_v1_signer_proto_msgTypes[24]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1636,7 +1745,7 @@ func (x *SignEVMRequest) String() string {
 func (*SignEVMRequest) ProtoMessage() {}
 
 func (x *SignEVMRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_signer_v1_signer_proto_msgTypes[22]
+	mi := &file_signer_v1_signer_proto_msgTypes[24]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1649,7 +1758,7 @@ func (x *SignEVMRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SignEVMRequest.ProtoReflect.Descriptor instead.
 func (*SignEVMRequest) Descriptor() ([]byte, []int) {
-	return file_signer_v1_signer_proto_rawDescGZIP(), []int{22}
+	return file_signer_v1_signer_proto_rawDescGZIP(), []int{24}
 }
 
 func (x *SignEVMRequest) GetCtx() *SignContext {
@@ -1700,7 +1809,7 @@ type SignEVMResponse struct {
 
 func (x *SignEVMResponse) Reset() {
 	*x = SignEVMResponse{}
-	mi := &file_signer_v1_signer_proto_msgTypes[23]
+	mi := &file_signer_v1_signer_proto_msgTypes[25]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1712,7 +1821,7 @@ func (x *SignEVMResponse) String() string {
 func (*SignEVMResponse) ProtoMessage() {}
 
 func (x *SignEVMResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_signer_v1_signer_proto_msgTypes[23]
+	mi := &file_signer_v1_signer_proto_msgTypes[25]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1725,7 +1834,7 @@ func (x *SignEVMResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SignEVMResponse.ProtoReflect.Descriptor instead.
 func (*SignEVMResponse) Descriptor() ([]byte, []int) {
-	return file_signer_v1_signer_proto_rawDescGZIP(), []int{23}
+	return file_signer_v1_signer_proto_rawDescGZIP(), []int{25}
 }
 
 func (x *SignEVMResponse) GetSignedTx() []byte {
@@ -1760,7 +1869,7 @@ type RegisterProcessingWalletRequest struct {
 
 func (x *RegisterProcessingWalletRequest) Reset() {
 	*x = RegisterProcessingWalletRequest{}
-	mi := &file_signer_v1_signer_proto_msgTypes[24]
+	mi := &file_signer_v1_signer_proto_msgTypes[26]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1772,7 +1881,7 @@ func (x *RegisterProcessingWalletRequest) String() string {
 func (*RegisterProcessingWalletRequest) ProtoMessage() {}
 
 func (x *RegisterProcessingWalletRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_signer_v1_signer_proto_msgTypes[24]
+	mi := &file_signer_v1_signer_proto_msgTypes[26]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1785,7 +1894,7 @@ func (x *RegisterProcessingWalletRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RegisterProcessingWalletRequest.ProtoReflect.Descriptor instead.
 func (*RegisterProcessingWalletRequest) Descriptor() ([]byte, []int) {
-	return file_signer_v1_signer_proto_rawDescGZIP(), []int{24}
+	return file_signer_v1_signer_proto_rawDescGZIP(), []int{26}
 }
 
 func (x *RegisterProcessingWalletRequest) GetKeyId() string {
@@ -1811,7 +1920,7 @@ type RegisterProcessingWalletResponse struct {
 
 func (x *RegisterProcessingWalletResponse) Reset() {
 	*x = RegisterProcessingWalletResponse{}
-	mi := &file_signer_v1_signer_proto_msgTypes[25]
+	mi := &file_signer_v1_signer_proto_msgTypes[27]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1823,7 +1932,7 @@ func (x *RegisterProcessingWalletResponse) String() string {
 func (*RegisterProcessingWalletResponse) ProtoMessage() {}
 
 func (x *RegisterProcessingWalletResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_signer_v1_signer_proto_msgTypes[25]
+	mi := &file_signer_v1_signer_proto_msgTypes[27]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1836,7 +1945,7 @@ func (x *RegisterProcessingWalletResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RegisterProcessingWalletResponse.ProtoReflect.Descriptor instead.
 func (*RegisterProcessingWalletResponse) Descriptor() ([]byte, []int) {
-	return file_signer_v1_signer_proto_rawDescGZIP(), []int{25}
+	return file_signer_v1_signer_proto_rawDescGZIP(), []int{27}
 }
 
 // ListProcessingWalletsRequest selects a key.
@@ -1849,7 +1958,7 @@ type ListProcessingWalletsRequest struct {
 
 func (x *ListProcessingWalletsRequest) Reset() {
 	*x = ListProcessingWalletsRequest{}
-	mi := &file_signer_v1_signer_proto_msgTypes[26]
+	mi := &file_signer_v1_signer_proto_msgTypes[28]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1861,7 +1970,7 @@ func (x *ListProcessingWalletsRequest) String() string {
 func (*ListProcessingWalletsRequest) ProtoMessage() {}
 
 func (x *ListProcessingWalletsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_signer_v1_signer_proto_msgTypes[26]
+	mi := &file_signer_v1_signer_proto_msgTypes[28]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1874,7 +1983,7 @@ func (x *ListProcessingWalletsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListProcessingWalletsRequest.ProtoReflect.Descriptor instead.
 func (*ListProcessingWalletsRequest) Descriptor() ([]byte, []int) {
-	return file_signer_v1_signer_proto_rawDescGZIP(), []int{26}
+	return file_signer_v1_signer_proto_rawDescGZIP(), []int{28}
 }
 
 func (x *ListProcessingWalletsRequest) GetKeyId() string {
@@ -1894,7 +2003,7 @@ type ListProcessingWalletsResponse struct {
 
 func (x *ListProcessingWalletsResponse) Reset() {
 	*x = ListProcessingWalletsResponse{}
-	mi := &file_signer_v1_signer_proto_msgTypes[27]
+	mi := &file_signer_v1_signer_proto_msgTypes[29]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1906,7 +2015,7 @@ func (x *ListProcessingWalletsResponse) String() string {
 func (*ListProcessingWalletsResponse) ProtoMessage() {}
 
 func (x *ListProcessingWalletsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_signer_v1_signer_proto_msgTypes[27]
+	mi := &file_signer_v1_signer_proto_msgTypes[29]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1919,7 +2028,7 @@ func (x *ListProcessingWalletsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListProcessingWalletsResponse.ProtoReflect.Descriptor instead.
 func (*ListProcessingWalletsResponse) Descriptor() ([]byte, []int) {
-	return file_signer_v1_signer_proto_rawDescGZIP(), []int{27}
+	return file_signer_v1_signer_proto_rawDescGZIP(), []int{29}
 }
 
 func (x *ListProcessingWalletsResponse) GetBindings() []*ProcessingWalletBinding {
@@ -1941,7 +2050,7 @@ type EnrollTOTPRequest struct {
 
 func (x *EnrollTOTPRequest) Reset() {
 	*x = EnrollTOTPRequest{}
-	mi := &file_signer_v1_signer_proto_msgTypes[28]
+	mi := &file_signer_v1_signer_proto_msgTypes[30]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1953,7 +2062,7 @@ func (x *EnrollTOTPRequest) String() string {
 func (*EnrollTOTPRequest) ProtoMessage() {}
 
 func (x *EnrollTOTPRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_signer_v1_signer_proto_msgTypes[28]
+	mi := &file_signer_v1_signer_proto_msgTypes[30]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1966,7 +2075,7 @@ func (x *EnrollTOTPRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use EnrollTOTPRequest.ProtoReflect.Descriptor instead.
 func (*EnrollTOTPRequest) Descriptor() ([]byte, []int) {
-	return file_signer_v1_signer_proto_rawDescGZIP(), []int{28}
+	return file_signer_v1_signer_proto_rawDescGZIP(), []int{30}
 }
 
 func (x *EnrollTOTPRequest) GetKeyId() string {
@@ -1994,7 +2103,7 @@ type EnrollTOTPResponse struct {
 
 func (x *EnrollTOTPResponse) Reset() {
 	*x = EnrollTOTPResponse{}
-	mi := &file_signer_v1_signer_proto_msgTypes[29]
+	mi := &file_signer_v1_signer_proto_msgTypes[31]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2006,7 +2115,7 @@ func (x *EnrollTOTPResponse) String() string {
 func (*EnrollTOTPResponse) ProtoMessage() {}
 
 func (x *EnrollTOTPResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_signer_v1_signer_proto_msgTypes[29]
+	mi := &file_signer_v1_signer_proto_msgTypes[31]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2019,7 +2128,7 @@ func (x *EnrollTOTPResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use EnrollTOTPResponse.ProtoReflect.Descriptor instead.
 func (*EnrollTOTPResponse) Descriptor() ([]byte, []int) {
-	return file_signer_v1_signer_proto_rawDescGZIP(), []int{29}
+	return file_signer_v1_signer_proto_rawDescGZIP(), []int{31}
 }
 
 func (x *EnrollTOTPResponse) GetOtpauthUri() []byte {
@@ -2040,7 +2149,7 @@ type ConfirmTOTPRequest struct {
 
 func (x *ConfirmTOTPRequest) Reset() {
 	*x = ConfirmTOTPRequest{}
-	mi := &file_signer_v1_signer_proto_msgTypes[30]
+	mi := &file_signer_v1_signer_proto_msgTypes[32]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2052,7 +2161,7 @@ func (x *ConfirmTOTPRequest) String() string {
 func (*ConfirmTOTPRequest) ProtoMessage() {}
 
 func (x *ConfirmTOTPRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_signer_v1_signer_proto_msgTypes[30]
+	mi := &file_signer_v1_signer_proto_msgTypes[32]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2065,7 +2174,7 @@ func (x *ConfirmTOTPRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ConfirmTOTPRequest.ProtoReflect.Descriptor instead.
 func (*ConfirmTOTPRequest) Descriptor() ([]byte, []int) {
-	return file_signer_v1_signer_proto_rawDescGZIP(), []int{30}
+	return file_signer_v1_signer_proto_rawDescGZIP(), []int{32}
 }
 
 func (x *ConfirmTOTPRequest) GetKeyId() string {
@@ -2091,7 +2200,7 @@ type ConfirmTOTPResponse struct {
 
 func (x *ConfirmTOTPResponse) Reset() {
 	*x = ConfirmTOTPResponse{}
-	mi := &file_signer_v1_signer_proto_msgTypes[31]
+	mi := &file_signer_v1_signer_proto_msgTypes[33]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2103,7 +2212,7 @@ func (x *ConfirmTOTPResponse) String() string {
 func (*ConfirmTOTPResponse) ProtoMessage() {}
 
 func (x *ConfirmTOTPResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_signer_v1_signer_proto_msgTypes[31]
+	mi := &file_signer_v1_signer_proto_msgTypes[33]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2116,7 +2225,7 @@ func (x *ConfirmTOTPResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ConfirmTOTPResponse.ProtoReflect.Descriptor instead.
 func (*ConfirmTOTPResponse) Descriptor() ([]byte, []int) {
-	return file_signer_v1_signer_proto_rawDescGZIP(), []int{31}
+	return file_signer_v1_signer_proto_rawDescGZIP(), []int{33}
 }
 
 // GetTOTPStatusRequest selects a key.
@@ -2129,7 +2238,7 @@ type GetTOTPStatusRequest struct {
 
 func (x *GetTOTPStatusRequest) Reset() {
 	*x = GetTOTPStatusRequest{}
-	mi := &file_signer_v1_signer_proto_msgTypes[32]
+	mi := &file_signer_v1_signer_proto_msgTypes[34]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2141,7 +2250,7 @@ func (x *GetTOTPStatusRequest) String() string {
 func (*GetTOTPStatusRequest) ProtoMessage() {}
 
 func (x *GetTOTPStatusRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_signer_v1_signer_proto_msgTypes[32]
+	mi := &file_signer_v1_signer_proto_msgTypes[34]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2154,7 +2263,7 @@ func (x *GetTOTPStatusRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetTOTPStatusRequest.ProtoReflect.Descriptor instead.
 func (*GetTOTPStatusRequest) Descriptor() ([]byte, []int) {
-	return file_signer_v1_signer_proto_rawDescGZIP(), []int{32}
+	return file_signer_v1_signer_proto_rawDescGZIP(), []int{34}
 }
 
 func (x *GetTOTPStatusRequest) GetKeyId() string {
@@ -2176,7 +2285,7 @@ type GetTOTPStatusResponse struct {
 
 func (x *GetTOTPStatusResponse) Reset() {
 	*x = GetTOTPStatusResponse{}
-	mi := &file_signer_v1_signer_proto_msgTypes[33]
+	mi := &file_signer_v1_signer_proto_msgTypes[35]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2188,7 +2297,7 @@ func (x *GetTOTPStatusResponse) String() string {
 func (*GetTOTPStatusResponse) ProtoMessage() {}
 
 func (x *GetTOTPStatusResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_signer_v1_signer_proto_msgTypes[33]
+	mi := &file_signer_v1_signer_proto_msgTypes[35]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2201,7 +2310,7 @@ func (x *GetTOTPStatusResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetTOTPStatusResponse.ProtoReflect.Descriptor instead.
 func (*GetTOTPStatusResponse) Descriptor() ([]byte, []int) {
-	return file_signer_v1_signer_proto_rawDescGZIP(), []int{33}
+	return file_signer_v1_signer_proto_rawDescGZIP(), []int{35}
 }
 
 func (x *GetTOTPStatusResponse) GetState() TOTPState {
@@ -2229,7 +2338,7 @@ type VerifyTOTPRequest struct {
 
 func (x *VerifyTOTPRequest) Reset() {
 	*x = VerifyTOTPRequest{}
-	mi := &file_signer_v1_signer_proto_msgTypes[34]
+	mi := &file_signer_v1_signer_proto_msgTypes[36]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2241,7 +2350,7 @@ func (x *VerifyTOTPRequest) String() string {
 func (*VerifyTOTPRequest) ProtoMessage() {}
 
 func (x *VerifyTOTPRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_signer_v1_signer_proto_msgTypes[34]
+	mi := &file_signer_v1_signer_proto_msgTypes[36]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2254,7 +2363,7 @@ func (x *VerifyTOTPRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use VerifyTOTPRequest.ProtoReflect.Descriptor instead.
 func (*VerifyTOTPRequest) Descriptor() ([]byte, []int) {
-	return file_signer_v1_signer_proto_rawDescGZIP(), []int{34}
+	return file_signer_v1_signer_proto_rawDescGZIP(), []int{36}
 }
 
 func (x *VerifyTOTPRequest) GetKeyId() string {
@@ -2280,7 +2389,7 @@ type VerifyTOTPResponse struct {
 
 func (x *VerifyTOTPResponse) Reset() {
 	*x = VerifyTOTPResponse{}
-	mi := &file_signer_v1_signer_proto_msgTypes[35]
+	mi := &file_signer_v1_signer_proto_msgTypes[37]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2292,7 +2401,7 @@ func (x *VerifyTOTPResponse) String() string {
 func (*VerifyTOTPResponse) ProtoMessage() {}
 
 func (x *VerifyTOTPResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_signer_v1_signer_proto_msgTypes[35]
+	mi := &file_signer_v1_signer_proto_msgTypes[37]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2305,7 +2414,7 @@ func (x *VerifyTOTPResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use VerifyTOTPResponse.ProtoReflect.Descriptor instead.
 func (*VerifyTOTPResponse) Descriptor() ([]byte, []int) {
-	return file_signer_v1_signer_proto_rawDescGZIP(), []int{35}
+	return file_signer_v1_signer_proto_rawDescGZIP(), []int{37}
 }
 
 // AttestColdWalletsRequest replaces the cold wallet list of one chain.
@@ -2323,7 +2432,7 @@ type AttestColdWalletsRequest struct {
 
 func (x *AttestColdWalletsRequest) Reset() {
 	*x = AttestColdWalletsRequest{}
-	mi := &file_signer_v1_signer_proto_msgTypes[36]
+	mi := &file_signer_v1_signer_proto_msgTypes[38]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2335,7 +2444,7 @@ func (x *AttestColdWalletsRequest) String() string {
 func (*AttestColdWalletsRequest) ProtoMessage() {}
 
 func (x *AttestColdWalletsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_signer_v1_signer_proto_msgTypes[36]
+	mi := &file_signer_v1_signer_proto_msgTypes[38]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2348,7 +2457,7 @@ func (x *AttestColdWalletsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AttestColdWalletsRequest.ProtoReflect.Descriptor instead.
 func (*AttestColdWalletsRequest) Descriptor() ([]byte, []int) {
-	return file_signer_v1_signer_proto_rawDescGZIP(), []int{36}
+	return file_signer_v1_signer_proto_rawDescGZIP(), []int{38}
 }
 
 func (x *AttestColdWalletsRequest) GetKeyId() string {
@@ -2389,7 +2498,7 @@ type AttestColdWalletsResponse struct {
 
 func (x *AttestColdWalletsResponse) Reset() {
 	*x = AttestColdWalletsResponse{}
-	mi := &file_signer_v1_signer_proto_msgTypes[37]
+	mi := &file_signer_v1_signer_proto_msgTypes[39]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2401,7 +2510,7 @@ func (x *AttestColdWalletsResponse) String() string {
 func (*AttestColdWalletsResponse) ProtoMessage() {}
 
 func (x *AttestColdWalletsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_signer_v1_signer_proto_msgTypes[37]
+	mi := &file_signer_v1_signer_proto_msgTypes[39]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2414,7 +2523,7 @@ func (x *AttestColdWalletsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AttestColdWalletsResponse.ProtoReflect.Descriptor instead.
 func (*AttestColdWalletsResponse) Descriptor() ([]byte, []int) {
-	return file_signer_v1_signer_proto_rawDescGZIP(), []int{37}
+	return file_signer_v1_signer_proto_rawDescGZIP(), []int{39}
 }
 
 func (x *AttestColdWalletsResponse) GetColdList() *ColdWalletList {
@@ -2450,7 +2559,7 @@ type ApproveWithdrawalRequest struct {
 
 func (x *ApproveWithdrawalRequest) Reset() {
 	*x = ApproveWithdrawalRequest{}
-	mi := &file_signer_v1_signer_proto_msgTypes[38]
+	mi := &file_signer_v1_signer_proto_msgTypes[40]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2462,7 +2571,7 @@ func (x *ApproveWithdrawalRequest) String() string {
 func (*ApproveWithdrawalRequest) ProtoMessage() {}
 
 func (x *ApproveWithdrawalRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_signer_v1_signer_proto_msgTypes[38]
+	mi := &file_signer_v1_signer_proto_msgTypes[40]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2475,7 +2584,7 @@ func (x *ApproveWithdrawalRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ApproveWithdrawalRequest.ProtoReflect.Descriptor instead.
 func (*ApproveWithdrawalRequest) Descriptor() ([]byte, []int) {
-	return file_signer_v1_signer_proto_rawDescGZIP(), []int{38}
+	return file_signer_v1_signer_proto_rawDescGZIP(), []int{40}
 }
 
 func (x *ApproveWithdrawalRequest) GetKeyId() string {
@@ -2555,7 +2664,7 @@ type ApproveWithdrawalResponse struct {
 
 func (x *ApproveWithdrawalResponse) Reset() {
 	*x = ApproveWithdrawalResponse{}
-	mi := &file_signer_v1_signer_proto_msgTypes[39]
+	mi := &file_signer_v1_signer_proto_msgTypes[41]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2567,7 +2676,7 @@ func (x *ApproveWithdrawalResponse) String() string {
 func (*ApproveWithdrawalResponse) ProtoMessage() {}
 
 func (x *ApproveWithdrawalResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_signer_v1_signer_proto_msgTypes[39]
+	mi := &file_signer_v1_signer_proto_msgTypes[41]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2580,7 +2689,7 @@ func (x *ApproveWithdrawalResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ApproveWithdrawalResponse.ProtoReflect.Descriptor instead.
 func (*ApproveWithdrawalResponse) Descriptor() ([]byte, []int) {
-	return file_signer_v1_signer_proto_rawDescGZIP(), []int{39}
+	return file_signer_v1_signer_proto_rawDescGZIP(), []int{41}
 }
 
 func (x *ApproveWithdrawalResponse) GetExpiresAt() *timestamppb.Timestamp {
@@ -2621,7 +2730,7 @@ type SignRescueEVMRequest struct {
 
 func (x *SignRescueEVMRequest) Reset() {
 	*x = SignRescueEVMRequest{}
-	mi := &file_signer_v1_signer_proto_msgTypes[40]
+	mi := &file_signer_v1_signer_proto_msgTypes[42]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2633,7 +2742,7 @@ func (x *SignRescueEVMRequest) String() string {
 func (*SignRescueEVMRequest) ProtoMessage() {}
 
 func (x *SignRescueEVMRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_signer_v1_signer_proto_msgTypes[40]
+	mi := &file_signer_v1_signer_proto_msgTypes[42]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2646,7 +2755,7 @@ func (x *SignRescueEVMRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SignRescueEVMRequest.ProtoReflect.Descriptor instead.
 func (*SignRescueEVMRequest) Descriptor() ([]byte, []int) {
-	return file_signer_v1_signer_proto_rawDescGZIP(), []int{40}
+	return file_signer_v1_signer_proto_rawDescGZIP(), []int{42}
 }
 
 func (x *SignRescueEVMRequest) GetCtx() *SignContext {
@@ -2758,7 +2867,7 @@ type Eip1559Fee struct {
 
 func (x *Eip1559Fee) Reset() {
 	*x = Eip1559Fee{}
-	mi := &file_signer_v1_signer_proto_msgTypes[41]
+	mi := &file_signer_v1_signer_proto_msgTypes[43]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2770,7 +2879,7 @@ func (x *Eip1559Fee) String() string {
 func (*Eip1559Fee) ProtoMessage() {}
 
 func (x *Eip1559Fee) ProtoReflect() protoreflect.Message {
-	mi := &file_signer_v1_signer_proto_msgTypes[41]
+	mi := &file_signer_v1_signer_proto_msgTypes[43]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2783,7 +2892,7 @@ func (x *Eip1559Fee) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Eip1559Fee.ProtoReflect.Descriptor instead.
 func (*Eip1559Fee) Descriptor() ([]byte, []int) {
-	return file_signer_v1_signer_proto_rawDescGZIP(), []int{41}
+	return file_signer_v1_signer_proto_rawDescGZIP(), []int{43}
 }
 
 func (x *Eip1559Fee) GetMaxFeePerGas() []byte {
@@ -2810,7 +2919,7 @@ type LegacyFee struct {
 
 func (x *LegacyFee) Reset() {
 	*x = LegacyFee{}
-	mi := &file_signer_v1_signer_proto_msgTypes[42]
+	mi := &file_signer_v1_signer_proto_msgTypes[44]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2822,7 +2931,7 @@ func (x *LegacyFee) String() string {
 func (*LegacyFee) ProtoMessage() {}
 
 func (x *LegacyFee) ProtoReflect() protoreflect.Message {
-	mi := &file_signer_v1_signer_proto_msgTypes[42]
+	mi := &file_signer_v1_signer_proto_msgTypes[44]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2835,7 +2944,7 @@ func (x *LegacyFee) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LegacyFee.ProtoReflect.Descriptor instead.
 func (*LegacyFee) Descriptor() ([]byte, []int) {
-	return file_signer_v1_signer_proto_rawDescGZIP(), []int{42}
+	return file_signer_v1_signer_proto_rawDescGZIP(), []int{44}
 }
 
 func (x *LegacyFee) GetGasPrice() []byte {
@@ -2858,7 +2967,7 @@ type SignRescueEVMResponse struct {
 
 func (x *SignRescueEVMResponse) Reset() {
 	*x = SignRescueEVMResponse{}
-	mi := &file_signer_v1_signer_proto_msgTypes[43]
+	mi := &file_signer_v1_signer_proto_msgTypes[45]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2870,7 +2979,7 @@ func (x *SignRescueEVMResponse) String() string {
 func (*SignRescueEVMResponse) ProtoMessage() {}
 
 func (x *SignRescueEVMResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_signer_v1_signer_proto_msgTypes[43]
+	mi := &file_signer_v1_signer_proto_msgTypes[45]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2883,7 +2992,7 @@ func (x *SignRescueEVMResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SignRescueEVMResponse.ProtoReflect.Descriptor instead.
 func (*SignRescueEVMResponse) Descriptor() ([]byte, []int) {
-	return file_signer_v1_signer_proto_rawDescGZIP(), []int{43}
+	return file_signer_v1_signer_proto_rawDescGZIP(), []int{45}
 }
 
 func (x *SignRescueEVMResponse) GetSignedTx() []byte {
@@ -2931,7 +3040,7 @@ type SignTronRequest struct {
 
 func (x *SignTronRequest) Reset() {
 	*x = SignTronRequest{}
-	mi := &file_signer_v1_signer_proto_msgTypes[44]
+	mi := &file_signer_v1_signer_proto_msgTypes[46]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2943,7 +3052,7 @@ func (x *SignTronRequest) String() string {
 func (*SignTronRequest) ProtoMessage() {}
 
 func (x *SignTronRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_signer_v1_signer_proto_msgTypes[44]
+	mi := &file_signer_v1_signer_proto_msgTypes[46]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2956,7 +3065,7 @@ func (x *SignTronRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SignTronRequest.ProtoReflect.Descriptor instead.
 func (*SignTronRequest) Descriptor() ([]byte, []int) {
-	return file_signer_v1_signer_proto_rawDescGZIP(), []int{44}
+	return file_signer_v1_signer_proto_rawDescGZIP(), []int{46}
 }
 
 func (x *SignTronRequest) GetCtx() *SignContext {
@@ -2999,7 +3108,7 @@ type SignTronResponse struct {
 
 func (x *SignTronResponse) Reset() {
 	*x = SignTronResponse{}
-	mi := &file_signer_v1_signer_proto_msgTypes[45]
+	mi := &file_signer_v1_signer_proto_msgTypes[47]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3011,7 +3120,7 @@ func (x *SignTronResponse) String() string {
 func (*SignTronResponse) ProtoMessage() {}
 
 func (x *SignTronResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_signer_v1_signer_proto_msgTypes[45]
+	mi := &file_signer_v1_signer_proto_msgTypes[47]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3024,7 +3133,7 @@ func (x *SignTronResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SignTronResponse.ProtoReflect.Descriptor instead.
 func (*SignTronResponse) Descriptor() ([]byte, []int) {
-	return file_signer_v1_signer_proto_rawDescGZIP(), []int{45}
+	return file_signer_v1_signer_proto_rawDescGZIP(), []int{47}
 }
 
 func (x *SignTronResponse) GetSignedTx() []byte {
@@ -3056,7 +3165,7 @@ type SignTONRequest struct {
 
 func (x *SignTONRequest) Reset() {
 	*x = SignTONRequest{}
-	mi := &file_signer_v1_signer_proto_msgTypes[46]
+	mi := &file_signer_v1_signer_proto_msgTypes[48]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3068,7 +3177,7 @@ func (x *SignTONRequest) String() string {
 func (*SignTONRequest) ProtoMessage() {}
 
 func (x *SignTONRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_signer_v1_signer_proto_msgTypes[46]
+	mi := &file_signer_v1_signer_proto_msgTypes[48]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3081,7 +3190,7 @@ func (x *SignTONRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SignTONRequest.ProtoReflect.Descriptor instead.
 func (*SignTONRequest) Descriptor() ([]byte, []int) {
-	return file_signer_v1_signer_proto_rawDescGZIP(), []int{46}
+	return file_signer_v1_signer_proto_rawDescGZIP(), []int{48}
 }
 
 func (x *SignTONRequest) GetCtx() *SignContext {
@@ -3124,7 +3233,7 @@ type SignTONResponse struct {
 
 func (x *SignTONResponse) Reset() {
 	*x = SignTONResponse{}
-	mi := &file_signer_v1_signer_proto_msgTypes[47]
+	mi := &file_signer_v1_signer_proto_msgTypes[49]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3136,7 +3245,7 @@ func (x *SignTONResponse) String() string {
 func (*SignTONResponse) ProtoMessage() {}
 
 func (x *SignTONResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_signer_v1_signer_proto_msgTypes[47]
+	mi := &file_signer_v1_signer_proto_msgTypes[49]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3149,7 +3258,7 @@ func (x *SignTONResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SignTONResponse.ProtoReflect.Descriptor instead.
 func (*SignTONResponse) Descriptor() ([]byte, []int) {
-	return file_signer_v1_signer_proto_rawDescGZIP(), []int{47}
+	return file_signer_v1_signer_proto_rawDescGZIP(), []int{49}
 }
 
 func (x *SignTONResponse) GetSignedMessageBoc() []byte {
@@ -3177,7 +3286,14 @@ const file_signer_v1_signer_proto_rawDesc = "" +
 	"\aversion\x18\x02 \x01(\tR\aversion\x12A\n" +
 	"\x0ecooldown_until\x18\x03 \x01(\v2\x1a.google.protobuf.TimestampR\rcooldownUntil\x12\"\n" +
 	"\revm_chain_ids\x18\x04 \x03(\x04R\vevmChainIds\x12.\n" +
-	"\x13identity_public_key\x18\x05 \x01(\fR\x11identityPublicKey\"\x15\n" +
+	"\x13identity_public_key\x18\x05 \x01(\fR\x11identityPublicKey\"%\n" +
+	"\vJoinRequest\x12\x16\n" +
+	"\x06secret\x18\x01 \x01(\fR\x06secret\"\x84\x01\n" +
+	"\fJoinResponse\x12.\n" +
+	"\x13identity_public_key\x18\x01 \x01(\fR\x11identityPublicKey\x12\x1f\n" +
+	"\vclient_name\x18\x02 \x01(\tR\n" +
+	"clientName\x12#\n" +
+	"\x04role\x18\x03 \x01(\x0e2\x0f.signer.v1.RoleR\x04role\"\x15\n" +
 	"\x13GetImportKeyRequest\"\xe5\x01\n" +
 	"\x14GetImportKeyResponse\x12\x1d\n" +
 	"\n" +
@@ -3383,8 +3499,9 @@ const file_signer_v1_signer_proto_rawDesc = "" +
 	"\x16TOTP_STATE_UNSPECIFIED\x10\x00\x12\x13\n" +
 	"\x0fTOTP_STATE_NONE\x10\x01\x12\x16\n" +
 	"\x12TOTP_STATE_PENDING\x10\x02\x12\x18\n" +
-	"\x14TOTP_STATE_CONFIRMED\x10\x032\xe4\r\n" +
-	"\rSignerService\x12I\n" +
+	"\x14TOTP_STATE_CONFIRMED\x10\x032\xa6\x0e\n" +
+	"\rSignerService\x12@\n" +
+	"\x04Join\x12\x16.signer.v1.JoinRequest\x1a\x17.signer.v1.JoinResponse\"\a\x8a\xb5\x18\x03\x04\x01\x03\x12I\n" +
 	"\x06Status\x12\x18.signer.v1.StatusRequest\x1a\x19.signer.v1.StatusResponse\"\n" +
 	"\x8a\xb5\x18\x03\x01\x03\x02\x90\x02\x01\x12Y\n" +
 	"\fGetImportKey\x12\x1e.signer.v1.GetImportKeyRequest\x1a\x1f.signer.v1.GetImportKeyResponse\"\b\x8a\xb5\x18\x01\x01\x90\x02\x01\x12M\n" +
@@ -3423,154 +3540,160 @@ func file_signer_v1_signer_proto_rawDescGZIP() []byte {
 }
 
 var file_signer_v1_signer_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
-var file_signer_v1_signer_proto_msgTypes = make([]protoimpl.MessageInfo, 48)
+var file_signer_v1_signer_proto_msgTypes = make([]protoimpl.MessageInfo, 50)
 var file_signer_v1_signer_proto_goTypes = []any{
 	(TOTPState)(0),                           // 0: signer.v1.TOTPState
 	(*StatusRequest)(nil),                    // 1: signer.v1.StatusRequest
 	(*StatusResponse)(nil),                   // 2: signer.v1.StatusResponse
-	(*GetImportKeyRequest)(nil),              // 3: signer.v1.GetImportKeyRequest
-	(*GetImportKeyResponse)(nil),             // 4: signer.v1.GetImportKeyResponse
-	(*CreateKeyRequest)(nil),                 // 5: signer.v1.CreateKeyRequest
-	(*GenerateKey)(nil),                      // 6: signer.v1.GenerateKey
-	(*ImportKey)(nil),                        // 7: signer.v1.ImportKey
-	(*ImportPayload)(nil),                    // 8: signer.v1.ImportPayload
-	(*CreateKeyResponse)(nil),                // 9: signer.v1.CreateKeyResponse
-	(*MigrateOwnerRequest)(nil),              // 10: signer.v1.MigrateOwnerRequest
-	(*MigrationPayload)(nil),                 // 11: signer.v1.MigrationPayload
-	(*MigrateOwnerResponse)(nil),             // 12: signer.v1.MigrateOwnerResponse
-	(*GetAccountPublicKeysRequest)(nil),      // 13: signer.v1.GetAccountPublicKeysRequest
-	(*GetAccountPublicKeysResponse)(nil),     // 14: signer.v1.GetAccountPublicKeysResponse
-	(*DeriveAddressesRequest)(nil),           // 15: signer.v1.DeriveAddressesRequest
-	(*DeriveAddressesResponse)(nil),          // 16: signer.v1.DeriveAddressesResponse
-	(*DerivedAddress)(nil),                   // 17: signer.v1.DerivedAddress
-	(*SignBitcoinLikeRequest)(nil),           // 18: signer.v1.SignBitcoinLikeRequest
-	(*RefundSource)(nil),                     // 19: signer.v1.RefundSource
-	(*TxInput)(nil),                          // 20: signer.v1.TxInput
-	(*TxOutput)(nil),                         // 21: signer.v1.TxOutput
-	(*SignBitcoinLikeResponse)(nil),          // 22: signer.v1.SignBitcoinLikeResponse
-	(*SignEVMRequest)(nil),                   // 23: signer.v1.SignEVMRequest
-	(*SignEVMResponse)(nil),                  // 24: signer.v1.SignEVMResponse
-	(*RegisterProcessingWalletRequest)(nil),  // 25: signer.v1.RegisterProcessingWalletRequest
-	(*RegisterProcessingWalletResponse)(nil), // 26: signer.v1.RegisterProcessingWalletResponse
-	(*ListProcessingWalletsRequest)(nil),     // 27: signer.v1.ListProcessingWalletsRequest
-	(*ListProcessingWalletsResponse)(nil),    // 28: signer.v1.ListProcessingWalletsResponse
-	(*EnrollTOTPRequest)(nil),                // 29: signer.v1.EnrollTOTPRequest
-	(*EnrollTOTPResponse)(nil),               // 30: signer.v1.EnrollTOTPResponse
-	(*ConfirmTOTPRequest)(nil),               // 31: signer.v1.ConfirmTOTPRequest
-	(*ConfirmTOTPResponse)(nil),              // 32: signer.v1.ConfirmTOTPResponse
-	(*GetTOTPStatusRequest)(nil),             // 33: signer.v1.GetTOTPStatusRequest
-	(*GetTOTPStatusResponse)(nil),            // 34: signer.v1.GetTOTPStatusResponse
-	(*VerifyTOTPRequest)(nil),                // 35: signer.v1.VerifyTOTPRequest
-	(*VerifyTOTPResponse)(nil),               // 36: signer.v1.VerifyTOTPResponse
-	(*AttestColdWalletsRequest)(nil),         // 37: signer.v1.AttestColdWalletsRequest
-	(*AttestColdWalletsResponse)(nil),        // 38: signer.v1.AttestColdWalletsResponse
-	(*ApproveWithdrawalRequest)(nil),         // 39: signer.v1.ApproveWithdrawalRequest
-	(*ApproveWithdrawalResponse)(nil),        // 40: signer.v1.ApproveWithdrawalResponse
-	(*SignRescueEVMRequest)(nil),             // 41: signer.v1.SignRescueEVMRequest
-	(*Eip1559Fee)(nil),                       // 42: signer.v1.Eip1559Fee
-	(*LegacyFee)(nil),                        // 43: signer.v1.LegacyFee
-	(*SignRescueEVMResponse)(nil),            // 44: signer.v1.SignRescueEVMResponse
-	(*SignTronRequest)(nil),                  // 45: signer.v1.SignTronRequest
-	(*SignTronResponse)(nil),                 // 46: signer.v1.SignTronResponse
-	(*SignTONRequest)(nil),                   // 47: signer.v1.SignTONRequest
-	(*SignTONResponse)(nil),                  // 48: signer.v1.SignTONResponse
-	(VaultState)(0),                          // 49: signer.v1.VaultState
-	(*timestamppb.Timestamp)(nil),            // 50: google.protobuf.Timestamp
-	(*ProcessingWalletBinding)(nil),          // 51: signer.v1.ProcessingWalletBinding
-	(KeyOrigin)(0),                           // 52: signer.v1.KeyOrigin
-	(*AccountPublicKey)(nil),                 // 53: signer.v1.AccountPublicKey
-	(*MigratedWallet)(nil),                   // 54: signer.v1.MigratedWallet
-	(*MigratedColdWallets)(nil),              // 55: signer.v1.MigratedColdWallets
-	(*ColdWalletList)(nil),                   // 56: signer.v1.ColdWalletList
-	(*Derivation)(nil),                       // 57: signer.v1.Derivation
-	(*SignContext)(nil),                      // 58: signer.v1.SignContext
-	(Chain)(0),                               // 59: signer.v1.Chain
-	(*OwnedDestination)(nil),                 // 60: signer.v1.OwnedDestination
+	(*JoinRequest)(nil),                      // 3: signer.v1.JoinRequest
+	(*JoinResponse)(nil),                     // 4: signer.v1.JoinResponse
+	(*GetImportKeyRequest)(nil),              // 5: signer.v1.GetImportKeyRequest
+	(*GetImportKeyResponse)(nil),             // 6: signer.v1.GetImportKeyResponse
+	(*CreateKeyRequest)(nil),                 // 7: signer.v1.CreateKeyRequest
+	(*GenerateKey)(nil),                      // 8: signer.v1.GenerateKey
+	(*ImportKey)(nil),                        // 9: signer.v1.ImportKey
+	(*ImportPayload)(nil),                    // 10: signer.v1.ImportPayload
+	(*CreateKeyResponse)(nil),                // 11: signer.v1.CreateKeyResponse
+	(*MigrateOwnerRequest)(nil),              // 12: signer.v1.MigrateOwnerRequest
+	(*MigrationPayload)(nil),                 // 13: signer.v1.MigrationPayload
+	(*MigrateOwnerResponse)(nil),             // 14: signer.v1.MigrateOwnerResponse
+	(*GetAccountPublicKeysRequest)(nil),      // 15: signer.v1.GetAccountPublicKeysRequest
+	(*GetAccountPublicKeysResponse)(nil),     // 16: signer.v1.GetAccountPublicKeysResponse
+	(*DeriveAddressesRequest)(nil),           // 17: signer.v1.DeriveAddressesRequest
+	(*DeriveAddressesResponse)(nil),          // 18: signer.v1.DeriveAddressesResponse
+	(*DerivedAddress)(nil),                   // 19: signer.v1.DerivedAddress
+	(*SignBitcoinLikeRequest)(nil),           // 20: signer.v1.SignBitcoinLikeRequest
+	(*RefundSource)(nil),                     // 21: signer.v1.RefundSource
+	(*TxInput)(nil),                          // 22: signer.v1.TxInput
+	(*TxOutput)(nil),                         // 23: signer.v1.TxOutput
+	(*SignBitcoinLikeResponse)(nil),          // 24: signer.v1.SignBitcoinLikeResponse
+	(*SignEVMRequest)(nil),                   // 25: signer.v1.SignEVMRequest
+	(*SignEVMResponse)(nil),                  // 26: signer.v1.SignEVMResponse
+	(*RegisterProcessingWalletRequest)(nil),  // 27: signer.v1.RegisterProcessingWalletRequest
+	(*RegisterProcessingWalletResponse)(nil), // 28: signer.v1.RegisterProcessingWalletResponse
+	(*ListProcessingWalletsRequest)(nil),     // 29: signer.v1.ListProcessingWalletsRequest
+	(*ListProcessingWalletsResponse)(nil),    // 30: signer.v1.ListProcessingWalletsResponse
+	(*EnrollTOTPRequest)(nil),                // 31: signer.v1.EnrollTOTPRequest
+	(*EnrollTOTPResponse)(nil),               // 32: signer.v1.EnrollTOTPResponse
+	(*ConfirmTOTPRequest)(nil),               // 33: signer.v1.ConfirmTOTPRequest
+	(*ConfirmTOTPResponse)(nil),              // 34: signer.v1.ConfirmTOTPResponse
+	(*GetTOTPStatusRequest)(nil),             // 35: signer.v1.GetTOTPStatusRequest
+	(*GetTOTPStatusResponse)(nil),            // 36: signer.v1.GetTOTPStatusResponse
+	(*VerifyTOTPRequest)(nil),                // 37: signer.v1.VerifyTOTPRequest
+	(*VerifyTOTPResponse)(nil),               // 38: signer.v1.VerifyTOTPResponse
+	(*AttestColdWalletsRequest)(nil),         // 39: signer.v1.AttestColdWalletsRequest
+	(*AttestColdWalletsResponse)(nil),        // 40: signer.v1.AttestColdWalletsResponse
+	(*ApproveWithdrawalRequest)(nil),         // 41: signer.v1.ApproveWithdrawalRequest
+	(*ApproveWithdrawalResponse)(nil),        // 42: signer.v1.ApproveWithdrawalResponse
+	(*SignRescueEVMRequest)(nil),             // 43: signer.v1.SignRescueEVMRequest
+	(*Eip1559Fee)(nil),                       // 44: signer.v1.Eip1559Fee
+	(*LegacyFee)(nil),                        // 45: signer.v1.LegacyFee
+	(*SignRescueEVMResponse)(nil),            // 46: signer.v1.SignRescueEVMResponse
+	(*SignTronRequest)(nil),                  // 47: signer.v1.SignTronRequest
+	(*SignTronResponse)(nil),                 // 48: signer.v1.SignTronResponse
+	(*SignTONRequest)(nil),                   // 49: signer.v1.SignTONRequest
+	(*SignTONResponse)(nil),                  // 50: signer.v1.SignTONResponse
+	(VaultState)(0),                          // 51: signer.v1.VaultState
+	(*timestamppb.Timestamp)(nil),            // 52: google.protobuf.Timestamp
+	(Role)(0),                                // 53: signer.v1.Role
+	(*ProcessingWalletBinding)(nil),          // 54: signer.v1.ProcessingWalletBinding
+	(KeyOrigin)(0),                           // 55: signer.v1.KeyOrigin
+	(*AccountPublicKey)(nil),                 // 56: signer.v1.AccountPublicKey
+	(*MigratedWallet)(nil),                   // 57: signer.v1.MigratedWallet
+	(*MigratedColdWallets)(nil),              // 58: signer.v1.MigratedColdWallets
+	(*ColdWalletList)(nil),                   // 59: signer.v1.ColdWalletList
+	(*Derivation)(nil),                       // 60: signer.v1.Derivation
+	(*SignContext)(nil),                      // 61: signer.v1.SignContext
+	(Chain)(0),                               // 62: signer.v1.Chain
+	(*OwnedDestination)(nil),                 // 63: signer.v1.OwnedDestination
 }
 var file_signer_v1_signer_proto_depIdxs = []int32{
-	49, // 0: signer.v1.StatusResponse.state:type_name -> signer.v1.VaultState
-	50, // 1: signer.v1.StatusResponse.cooldown_until:type_name -> google.protobuf.Timestamp
-	50, // 2: signer.v1.GetImportKeyResponse.expires_at:type_name -> google.protobuf.Timestamp
-	51, // 3: signer.v1.CreateKeyRequest.processing_wallets:type_name -> signer.v1.ProcessingWalletBinding
-	6,  // 4: signer.v1.CreateKeyRequest.generate:type_name -> signer.v1.GenerateKey
-	7,  // 5: signer.v1.CreateKeyRequest.import_key:type_name -> signer.v1.ImportKey
-	52, // 6: signer.v1.CreateKeyResponse.origin:type_name -> signer.v1.KeyOrigin
-	53, // 7: signer.v1.CreateKeyResponse.account_public_keys:type_name -> signer.v1.AccountPublicKey
-	54, // 8: signer.v1.MigrateOwnerRequest.wallets:type_name -> signer.v1.MigratedWallet
-	55, // 9: signer.v1.MigrateOwnerRequest.cold_wallets:type_name -> signer.v1.MigratedColdWallets
-	56, // 10: signer.v1.MigrateOwnerResponse.cold_lists:type_name -> signer.v1.ColdWalletList
-	53, // 11: signer.v1.GetAccountPublicKeysResponse.account_public_keys:type_name -> signer.v1.AccountPublicKey
-	57, // 12: signer.v1.DeriveAddressesRequest.derivations:type_name -> signer.v1.Derivation
-	17, // 13: signer.v1.DeriveAddressesResponse.addresses:type_name -> signer.v1.DerivedAddress
-	57, // 14: signer.v1.DerivedAddress.derivation:type_name -> signer.v1.Derivation
-	58, // 15: signer.v1.SignBitcoinLikeRequest.ctx:type_name -> signer.v1.SignContext
-	59, // 16: signer.v1.SignBitcoinLikeRequest.chain:type_name -> signer.v1.Chain
-	20, // 17: signer.v1.SignBitcoinLikeRequest.inputs:type_name -> signer.v1.TxInput
-	21, // 18: signer.v1.SignBitcoinLikeRequest.outputs:type_name -> signer.v1.TxOutput
-	19, // 19: signer.v1.SignBitcoinLikeRequest.refund_source:type_name -> signer.v1.RefundSource
-	57, // 20: signer.v1.TxInput.derivation:type_name -> signer.v1.Derivation
-	57, // 21: signer.v1.TxOutput.owned:type_name -> signer.v1.Derivation
-	58, // 22: signer.v1.SignEVMRequest.ctx:type_name -> signer.v1.SignContext
-	60, // 23: signer.v1.SignEVMRequest.owned_destination:type_name -> signer.v1.OwnedDestination
-	51, // 24: signer.v1.RegisterProcessingWalletRequest.binding:type_name -> signer.v1.ProcessingWalletBinding
-	51, // 25: signer.v1.ListProcessingWalletsResponse.bindings:type_name -> signer.v1.ProcessingWalletBinding
-	0,  // 26: signer.v1.GetTOTPStatusResponse.state:type_name -> signer.v1.TOTPState
-	50, // 27: signer.v1.GetTOTPStatusResponse.locked_until:type_name -> google.protobuf.Timestamp
-	59, // 28: signer.v1.AttestColdWalletsRequest.chain:type_name -> signer.v1.Chain
-	56, // 29: signer.v1.AttestColdWalletsResponse.cold_list:type_name -> signer.v1.ColdWalletList
-	59, // 30: signer.v1.ApproveWithdrawalRequest.chain:type_name -> signer.v1.Chain
-	57, // 31: signer.v1.ApproveWithdrawalRequest.from:type_name -> signer.v1.Derivation
-	50, // 32: signer.v1.ApproveWithdrawalResponse.expires_at:type_name -> google.protobuf.Timestamp
-	58, // 33: signer.v1.SignRescueEVMRequest.ctx:type_name -> signer.v1.SignContext
-	42, // 34: signer.v1.SignRescueEVMRequest.eip1559:type_name -> signer.v1.Eip1559Fee
-	43, // 35: signer.v1.SignRescueEVMRequest.legacy:type_name -> signer.v1.LegacyFee
-	58, // 36: signer.v1.SignTronRequest.ctx:type_name -> signer.v1.SignContext
-	60, // 37: signer.v1.SignTronRequest.owned_destination:type_name -> signer.v1.OwnedDestination
-	58, // 38: signer.v1.SignTONRequest.ctx:type_name -> signer.v1.SignContext
-	60, // 39: signer.v1.SignTONRequest.owned_destination:type_name -> signer.v1.OwnedDestination
-	1,  // 40: signer.v1.SignerService.Status:input_type -> signer.v1.StatusRequest
-	3,  // 41: signer.v1.SignerService.GetImportKey:input_type -> signer.v1.GetImportKeyRequest
-	5,  // 42: signer.v1.SignerService.CreateKey:input_type -> signer.v1.CreateKeyRequest
-	13, // 43: signer.v1.SignerService.GetAccountPublicKeys:input_type -> signer.v1.GetAccountPublicKeysRequest
-	25, // 44: signer.v1.SignerService.RegisterProcessingWallet:input_type -> signer.v1.RegisterProcessingWalletRequest
-	10, // 45: signer.v1.SignerService.MigrateOwner:input_type -> signer.v1.MigrateOwnerRequest
-	27, // 46: signer.v1.SignerService.ListProcessingWallets:input_type -> signer.v1.ListProcessingWalletsRequest
-	15, // 47: signer.v1.SignerService.DeriveAddresses:input_type -> signer.v1.DeriveAddressesRequest
-	29, // 48: signer.v1.SignerService.EnrollTOTP:input_type -> signer.v1.EnrollTOTPRequest
-	31, // 49: signer.v1.SignerService.ConfirmTOTP:input_type -> signer.v1.ConfirmTOTPRequest
-	33, // 50: signer.v1.SignerService.GetTOTPStatus:input_type -> signer.v1.GetTOTPStatusRequest
-	35, // 51: signer.v1.SignerService.VerifyTOTP:input_type -> signer.v1.VerifyTOTPRequest
-	37, // 52: signer.v1.SignerService.AttestColdWallets:input_type -> signer.v1.AttestColdWalletsRequest
-	39, // 53: signer.v1.SignerService.ApproveWithdrawal:input_type -> signer.v1.ApproveWithdrawalRequest
-	18, // 54: signer.v1.SignerService.SignBitcoinLike:input_type -> signer.v1.SignBitcoinLikeRequest
-	23, // 55: signer.v1.SignerService.SignEVM:input_type -> signer.v1.SignEVMRequest
-	45, // 56: signer.v1.SignerService.SignTron:input_type -> signer.v1.SignTronRequest
-	47, // 57: signer.v1.SignerService.SignTON:input_type -> signer.v1.SignTONRequest
-	41, // 58: signer.v1.SignerService.SignRescueEVM:input_type -> signer.v1.SignRescueEVMRequest
-	2,  // 59: signer.v1.SignerService.Status:output_type -> signer.v1.StatusResponse
-	4,  // 60: signer.v1.SignerService.GetImportKey:output_type -> signer.v1.GetImportKeyResponse
-	9,  // 61: signer.v1.SignerService.CreateKey:output_type -> signer.v1.CreateKeyResponse
-	14, // 62: signer.v1.SignerService.GetAccountPublicKeys:output_type -> signer.v1.GetAccountPublicKeysResponse
-	26, // 63: signer.v1.SignerService.RegisterProcessingWallet:output_type -> signer.v1.RegisterProcessingWalletResponse
-	12, // 64: signer.v1.SignerService.MigrateOwner:output_type -> signer.v1.MigrateOwnerResponse
-	28, // 65: signer.v1.SignerService.ListProcessingWallets:output_type -> signer.v1.ListProcessingWalletsResponse
-	16, // 66: signer.v1.SignerService.DeriveAddresses:output_type -> signer.v1.DeriveAddressesResponse
-	30, // 67: signer.v1.SignerService.EnrollTOTP:output_type -> signer.v1.EnrollTOTPResponse
-	32, // 68: signer.v1.SignerService.ConfirmTOTP:output_type -> signer.v1.ConfirmTOTPResponse
-	34, // 69: signer.v1.SignerService.GetTOTPStatus:output_type -> signer.v1.GetTOTPStatusResponse
-	36, // 70: signer.v1.SignerService.VerifyTOTP:output_type -> signer.v1.VerifyTOTPResponse
-	38, // 71: signer.v1.SignerService.AttestColdWallets:output_type -> signer.v1.AttestColdWalletsResponse
-	40, // 72: signer.v1.SignerService.ApproveWithdrawal:output_type -> signer.v1.ApproveWithdrawalResponse
-	22, // 73: signer.v1.SignerService.SignBitcoinLike:output_type -> signer.v1.SignBitcoinLikeResponse
-	24, // 74: signer.v1.SignerService.SignEVM:output_type -> signer.v1.SignEVMResponse
-	46, // 75: signer.v1.SignerService.SignTron:output_type -> signer.v1.SignTronResponse
-	48, // 76: signer.v1.SignerService.SignTON:output_type -> signer.v1.SignTONResponse
-	44, // 77: signer.v1.SignerService.SignRescueEVM:output_type -> signer.v1.SignRescueEVMResponse
-	59, // [59:78] is the sub-list for method output_type
-	40, // [40:59] is the sub-list for method input_type
-	40, // [40:40] is the sub-list for extension type_name
-	40, // [40:40] is the sub-list for extension extendee
-	0,  // [0:40] is the sub-list for field type_name
+	51, // 0: signer.v1.StatusResponse.state:type_name -> signer.v1.VaultState
+	52, // 1: signer.v1.StatusResponse.cooldown_until:type_name -> google.protobuf.Timestamp
+	53, // 2: signer.v1.JoinResponse.role:type_name -> signer.v1.Role
+	52, // 3: signer.v1.GetImportKeyResponse.expires_at:type_name -> google.protobuf.Timestamp
+	54, // 4: signer.v1.CreateKeyRequest.processing_wallets:type_name -> signer.v1.ProcessingWalletBinding
+	8,  // 5: signer.v1.CreateKeyRequest.generate:type_name -> signer.v1.GenerateKey
+	9,  // 6: signer.v1.CreateKeyRequest.import_key:type_name -> signer.v1.ImportKey
+	55, // 7: signer.v1.CreateKeyResponse.origin:type_name -> signer.v1.KeyOrigin
+	56, // 8: signer.v1.CreateKeyResponse.account_public_keys:type_name -> signer.v1.AccountPublicKey
+	57, // 9: signer.v1.MigrateOwnerRequest.wallets:type_name -> signer.v1.MigratedWallet
+	58, // 10: signer.v1.MigrateOwnerRequest.cold_wallets:type_name -> signer.v1.MigratedColdWallets
+	59, // 11: signer.v1.MigrateOwnerResponse.cold_lists:type_name -> signer.v1.ColdWalletList
+	56, // 12: signer.v1.GetAccountPublicKeysResponse.account_public_keys:type_name -> signer.v1.AccountPublicKey
+	60, // 13: signer.v1.DeriveAddressesRequest.derivations:type_name -> signer.v1.Derivation
+	19, // 14: signer.v1.DeriveAddressesResponse.addresses:type_name -> signer.v1.DerivedAddress
+	60, // 15: signer.v1.DerivedAddress.derivation:type_name -> signer.v1.Derivation
+	61, // 16: signer.v1.SignBitcoinLikeRequest.ctx:type_name -> signer.v1.SignContext
+	62, // 17: signer.v1.SignBitcoinLikeRequest.chain:type_name -> signer.v1.Chain
+	22, // 18: signer.v1.SignBitcoinLikeRequest.inputs:type_name -> signer.v1.TxInput
+	23, // 19: signer.v1.SignBitcoinLikeRequest.outputs:type_name -> signer.v1.TxOutput
+	21, // 20: signer.v1.SignBitcoinLikeRequest.refund_source:type_name -> signer.v1.RefundSource
+	60, // 21: signer.v1.TxInput.derivation:type_name -> signer.v1.Derivation
+	60, // 22: signer.v1.TxOutput.owned:type_name -> signer.v1.Derivation
+	61, // 23: signer.v1.SignEVMRequest.ctx:type_name -> signer.v1.SignContext
+	63, // 24: signer.v1.SignEVMRequest.owned_destination:type_name -> signer.v1.OwnedDestination
+	54, // 25: signer.v1.RegisterProcessingWalletRequest.binding:type_name -> signer.v1.ProcessingWalletBinding
+	54, // 26: signer.v1.ListProcessingWalletsResponse.bindings:type_name -> signer.v1.ProcessingWalletBinding
+	0,  // 27: signer.v1.GetTOTPStatusResponse.state:type_name -> signer.v1.TOTPState
+	52, // 28: signer.v1.GetTOTPStatusResponse.locked_until:type_name -> google.protobuf.Timestamp
+	62, // 29: signer.v1.AttestColdWalletsRequest.chain:type_name -> signer.v1.Chain
+	59, // 30: signer.v1.AttestColdWalletsResponse.cold_list:type_name -> signer.v1.ColdWalletList
+	62, // 31: signer.v1.ApproveWithdrawalRequest.chain:type_name -> signer.v1.Chain
+	60, // 32: signer.v1.ApproveWithdrawalRequest.from:type_name -> signer.v1.Derivation
+	52, // 33: signer.v1.ApproveWithdrawalResponse.expires_at:type_name -> google.protobuf.Timestamp
+	61, // 34: signer.v1.SignRescueEVMRequest.ctx:type_name -> signer.v1.SignContext
+	44, // 35: signer.v1.SignRescueEVMRequest.eip1559:type_name -> signer.v1.Eip1559Fee
+	45, // 36: signer.v1.SignRescueEVMRequest.legacy:type_name -> signer.v1.LegacyFee
+	61, // 37: signer.v1.SignTronRequest.ctx:type_name -> signer.v1.SignContext
+	63, // 38: signer.v1.SignTronRequest.owned_destination:type_name -> signer.v1.OwnedDestination
+	61, // 39: signer.v1.SignTONRequest.ctx:type_name -> signer.v1.SignContext
+	63, // 40: signer.v1.SignTONRequest.owned_destination:type_name -> signer.v1.OwnedDestination
+	3,  // 41: signer.v1.SignerService.Join:input_type -> signer.v1.JoinRequest
+	1,  // 42: signer.v1.SignerService.Status:input_type -> signer.v1.StatusRequest
+	5,  // 43: signer.v1.SignerService.GetImportKey:input_type -> signer.v1.GetImportKeyRequest
+	7,  // 44: signer.v1.SignerService.CreateKey:input_type -> signer.v1.CreateKeyRequest
+	15, // 45: signer.v1.SignerService.GetAccountPublicKeys:input_type -> signer.v1.GetAccountPublicKeysRequest
+	27, // 46: signer.v1.SignerService.RegisterProcessingWallet:input_type -> signer.v1.RegisterProcessingWalletRequest
+	12, // 47: signer.v1.SignerService.MigrateOwner:input_type -> signer.v1.MigrateOwnerRequest
+	29, // 48: signer.v1.SignerService.ListProcessingWallets:input_type -> signer.v1.ListProcessingWalletsRequest
+	17, // 49: signer.v1.SignerService.DeriveAddresses:input_type -> signer.v1.DeriveAddressesRequest
+	31, // 50: signer.v1.SignerService.EnrollTOTP:input_type -> signer.v1.EnrollTOTPRequest
+	33, // 51: signer.v1.SignerService.ConfirmTOTP:input_type -> signer.v1.ConfirmTOTPRequest
+	35, // 52: signer.v1.SignerService.GetTOTPStatus:input_type -> signer.v1.GetTOTPStatusRequest
+	37, // 53: signer.v1.SignerService.VerifyTOTP:input_type -> signer.v1.VerifyTOTPRequest
+	39, // 54: signer.v1.SignerService.AttestColdWallets:input_type -> signer.v1.AttestColdWalletsRequest
+	41, // 55: signer.v1.SignerService.ApproveWithdrawal:input_type -> signer.v1.ApproveWithdrawalRequest
+	20, // 56: signer.v1.SignerService.SignBitcoinLike:input_type -> signer.v1.SignBitcoinLikeRequest
+	25, // 57: signer.v1.SignerService.SignEVM:input_type -> signer.v1.SignEVMRequest
+	47, // 58: signer.v1.SignerService.SignTron:input_type -> signer.v1.SignTronRequest
+	49, // 59: signer.v1.SignerService.SignTON:input_type -> signer.v1.SignTONRequest
+	43, // 60: signer.v1.SignerService.SignRescueEVM:input_type -> signer.v1.SignRescueEVMRequest
+	4,  // 61: signer.v1.SignerService.Join:output_type -> signer.v1.JoinResponse
+	2,  // 62: signer.v1.SignerService.Status:output_type -> signer.v1.StatusResponse
+	6,  // 63: signer.v1.SignerService.GetImportKey:output_type -> signer.v1.GetImportKeyResponse
+	11, // 64: signer.v1.SignerService.CreateKey:output_type -> signer.v1.CreateKeyResponse
+	16, // 65: signer.v1.SignerService.GetAccountPublicKeys:output_type -> signer.v1.GetAccountPublicKeysResponse
+	28, // 66: signer.v1.SignerService.RegisterProcessingWallet:output_type -> signer.v1.RegisterProcessingWalletResponse
+	14, // 67: signer.v1.SignerService.MigrateOwner:output_type -> signer.v1.MigrateOwnerResponse
+	30, // 68: signer.v1.SignerService.ListProcessingWallets:output_type -> signer.v1.ListProcessingWalletsResponse
+	18, // 69: signer.v1.SignerService.DeriveAddresses:output_type -> signer.v1.DeriveAddressesResponse
+	32, // 70: signer.v1.SignerService.EnrollTOTP:output_type -> signer.v1.EnrollTOTPResponse
+	34, // 71: signer.v1.SignerService.ConfirmTOTP:output_type -> signer.v1.ConfirmTOTPResponse
+	36, // 72: signer.v1.SignerService.GetTOTPStatus:output_type -> signer.v1.GetTOTPStatusResponse
+	38, // 73: signer.v1.SignerService.VerifyTOTP:output_type -> signer.v1.VerifyTOTPResponse
+	40, // 74: signer.v1.SignerService.AttestColdWallets:output_type -> signer.v1.AttestColdWalletsResponse
+	42, // 75: signer.v1.SignerService.ApproveWithdrawal:output_type -> signer.v1.ApproveWithdrawalResponse
+	24, // 76: signer.v1.SignerService.SignBitcoinLike:output_type -> signer.v1.SignBitcoinLikeResponse
+	26, // 77: signer.v1.SignerService.SignEVM:output_type -> signer.v1.SignEVMResponse
+	48, // 78: signer.v1.SignerService.SignTron:output_type -> signer.v1.SignTronResponse
+	50, // 79: signer.v1.SignerService.SignTON:output_type -> signer.v1.SignTONResponse
+	46, // 80: signer.v1.SignerService.SignRescueEVM:output_type -> signer.v1.SignRescueEVMResponse
+	61, // [61:81] is the sub-list for method output_type
+	41, // [41:61] is the sub-list for method input_type
+	41, // [41:41] is the sub-list for extension type_name
+	41, // [41:41] is the sub-list for extension extendee
+	0,  // [0:41] is the sub-list for field type_name
 }
 
 func init() { file_signer_v1_signer_proto_init() }
@@ -3580,15 +3703,15 @@ func file_signer_v1_signer_proto_init() {
 	}
 	file_signer_v1_common_proto_init()
 	file_signer_v1_options_proto_init()
-	file_signer_v1_signer_proto_msgTypes[4].OneofWrappers = []any{
+	file_signer_v1_signer_proto_msgTypes[6].OneofWrappers = []any{
 		(*CreateKeyRequest_Generate)(nil),
 		(*CreateKeyRequest_ImportKey)(nil),
 	}
-	file_signer_v1_signer_proto_msgTypes[20].OneofWrappers = []any{
+	file_signer_v1_signer_proto_msgTypes[22].OneofWrappers = []any{
 		(*TxOutput_Address)(nil),
 		(*TxOutput_Owned)(nil),
 	}
-	file_signer_v1_signer_proto_msgTypes[40].OneofWrappers = []any{
+	file_signer_v1_signer_proto_msgTypes[42].OneofWrappers = []any{
 		(*SignRescueEVMRequest_Eip1559)(nil),
 		(*SignRescueEVMRequest_Legacy)(nil),
 	}
@@ -3598,7 +3721,7 @@ func file_signer_v1_signer_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_signer_v1_signer_proto_rawDesc), len(file_signer_v1_signer_proto_rawDesc)),
 			NumEnums:      1,
-			NumMessages:   48,
+			NumMessages:   50,
 			NumExtensions: 0,
 			NumServices:   1,
 		},
