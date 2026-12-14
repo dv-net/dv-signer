@@ -10,13 +10,14 @@
 #   systemd-sysusers
 #   install -d -o root -g dv-signer -m 0750 /etc/dv-signer /etc/dv-signer/tls
 #   install -o root -g dv-signer -m 0640 config.yaml /etc/dv-signer/config.yaml
-#   install -o root -g dv-signer -m 0640 server.pem server.key clients-ca.pem /etc/dv-signer/tls/
+#   install -o root -g dv-signer -m 0640 server.pem server.key /etc/dv-signer/tls/   # self-signed, no CA
 #   install -o root -g root -m 0644 dv-signer.service /etc/systemd/system/dv-signer.service
 #   install -D -o root -g root -m 0644 journald-dv-signer.conf /etc/systemd/journald.conf.d/dv-signer.conf
 #   systemctl restart systemd-journald                # then FSS and forwarding, see that file
 #   usermod -aG dv-signer-admin <operator>      # operators who unlock the vault
 #   systemctl daemon-reload && systemctl enable --now dv-signer
 #   systemd-analyze security dv-signer          # review the exposure score
+#   dv-signer admin init && dv-signer admin join-token --addr <host:port>
 #
 # config.yaml on such a host:
 #   server:
@@ -25,7 +26,6 @@
 #     admin_uids: [0, <operator uid>]
 #     cert_file: /etc/dv-signer/tls/server.pem
 #     key_file: /etc/dv-signer/tls/server.key
-#     client_ca_file: /etc/dv-signer/tls/clients-ca.pem
 #   storage:
 #     path: /var/lib/dv-signer/db
 #     backup_dir: /var/lib/dv-signer/backup

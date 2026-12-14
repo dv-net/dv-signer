@@ -1085,6 +1085,386 @@ func (*ResetTOTPResponse) Descriptor() ([]byte, []int) {
 	return file_signer_v1_admin_proto_rawDescGZIP(), []int{18}
 }
 
+// CreateJoinTokenRequest describes the client to be joined.
+type CreateJoinTokenRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Client name, shown in the audit log. Default "dv-processing".
+	Name string `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
+	// ROLE_PROCESSING (default) or ROLE_MONITORING.
+	Role Role `protobuf:"varint,2,opt,name=role,proto3,enum=signer.v1.Role" json:"role,omitempty"`
+	// Lifetime of the token in seconds. Default 1800, at most 86400.
+	TtlSeconds uint32 `protobuf:"varint,3,opt,name=ttl_seconds,json=ttlSeconds,proto3" json:"ttl_seconds,omitempty"`
+	// Replace joined clients with the same name (a reinstalled processing host
+	// with a new key). Without it a taken name fails the join.
+	Replace       bool `protobuf:"varint,4,opt,name=replace,proto3" json:"replace,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *CreateJoinTokenRequest) Reset() {
+	*x = CreateJoinTokenRequest{}
+	mi := &file_signer_v1_admin_proto_msgTypes[19]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CreateJoinTokenRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CreateJoinTokenRequest) ProtoMessage() {}
+
+func (x *CreateJoinTokenRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_signer_v1_admin_proto_msgTypes[19]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use CreateJoinTokenRequest.ProtoReflect.Descriptor instead.
+func (*CreateJoinTokenRequest) Descriptor() ([]byte, []int) {
+	return file_signer_v1_admin_proto_rawDescGZIP(), []int{19}
+}
+
+func (x *CreateJoinTokenRequest) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+func (x *CreateJoinTokenRequest) GetRole() Role {
+	if x != nil {
+		return x.Role
+	}
+	return Role_ROLE_UNSPECIFIED
+}
+
+func (x *CreateJoinTokenRequest) GetTtlSeconds() uint32 {
+	if x != nil {
+		return x.TtlSeconds
+	}
+	return 0
+}
+
+func (x *CreateJoinTokenRequest) GetReplace() bool {
+	if x != nil {
+		return x.Replace
+	}
+	return false
+}
+
+// CreateJoinTokenResponse is the token. The secret is shown once.
+type CreateJoinTokenResponse struct {
+	state  protoimpl.MessageState `protogen:"open.v1"`
+	Secret []byte                 `protobuf:"bytes,1,opt,name=secret,proto3" json:"secret,omitempty"`
+	// sha256 of the server certificate SubjectPublicKeyInfo, 32 bytes.
+	ServerPin     []byte                 `protobuf:"bytes,2,opt,name=server_pin,json=serverPin,proto3" json:"server_pin,omitempty"`
+	ExpiresAt     *timestamppb.Timestamp `protobuf:"bytes,3,opt,name=expires_at,json=expiresAt,proto3" json:"expires_at,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *CreateJoinTokenResponse) Reset() {
+	*x = CreateJoinTokenResponse{}
+	mi := &file_signer_v1_admin_proto_msgTypes[20]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CreateJoinTokenResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CreateJoinTokenResponse) ProtoMessage() {}
+
+func (x *CreateJoinTokenResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_signer_v1_admin_proto_msgTypes[20]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use CreateJoinTokenResponse.ProtoReflect.Descriptor instead.
+func (*CreateJoinTokenResponse) Descriptor() ([]byte, []int) {
+	return file_signer_v1_admin_proto_rawDescGZIP(), []int{20}
+}
+
+func (x *CreateJoinTokenResponse) GetSecret() []byte {
+	if x != nil {
+		return x.Secret
+	}
+	return nil
+}
+
+func (x *CreateJoinTokenResponse) GetServerPin() []byte {
+	if x != nil {
+		return x.ServerPin
+	}
+	return nil
+}
+
+func (x *CreateJoinTokenResponse) GetExpiresAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.ExpiresAt
+	}
+	return nil
+}
+
+// ListClientsRequest is empty.
+type ListClientsRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListClientsRequest) Reset() {
+	*x = ListClientsRequest{}
+	mi := &file_signer_v1_admin_proto_msgTypes[21]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListClientsRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListClientsRequest) ProtoMessage() {}
+
+func (x *ListClientsRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_signer_v1_admin_proto_msgTypes[21]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListClientsRequest.ProtoReflect.Descriptor instead.
+func (*ListClientsRequest) Descriptor() ([]byte, []int) {
+	return file_signer_v1_admin_proto_rawDescGZIP(), []int{21}
+}
+
+// ListClientsResponse lists every registered client.
+type ListClientsResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Clients       []*ClientInfo          `protobuf:"bytes,1,rep,name=clients,proto3" json:"clients,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListClientsResponse) Reset() {
+	*x = ListClientsResponse{}
+	mi := &file_signer_v1_admin_proto_msgTypes[22]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListClientsResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListClientsResponse) ProtoMessage() {}
+
+func (x *ListClientsResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_signer_v1_admin_proto_msgTypes[22]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListClientsResponse.ProtoReflect.Descriptor instead.
+func (*ListClientsResponse) Descriptor() ([]byte, []int) {
+	return file_signer_v1_admin_proto_rawDescGZIP(), []int{22}
+}
+
+func (x *ListClientsResponse) GetClients() []*ClientInfo {
+	if x != nil {
+		return x.Clients
+	}
+	return nil
+}
+
+// ClientInfo is a registered TCP client.
+type ClientInfo struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	Name  string                 `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
+	Role  Role                   `protobuf:"varint,2,opt,name=role,proto3,enum=signer.v1.Role" json:"role,omitempty"`
+	// Hex sha256 of the client certificate SubjectPublicKeyInfo.
+	Pin string `protobuf:"bytes,3,opt,name=pin,proto3" json:"pin,omitempty"`
+	// "config" (server.clients) or "joined".
+	Source string `protobuf:"bytes,4,opt,name=source,proto3" json:"source,omitempty"`
+	// When it joined; unset for clients from config.
+	CreatedAt     *timestamppb.Timestamp `protobuf:"bytes,5,opt,name=created_at,json=createdAt,proto3" json:"created_at,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ClientInfo) Reset() {
+	*x = ClientInfo{}
+	mi := &file_signer_v1_admin_proto_msgTypes[23]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ClientInfo) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ClientInfo) ProtoMessage() {}
+
+func (x *ClientInfo) ProtoReflect() protoreflect.Message {
+	mi := &file_signer_v1_admin_proto_msgTypes[23]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ClientInfo.ProtoReflect.Descriptor instead.
+func (*ClientInfo) Descriptor() ([]byte, []int) {
+	return file_signer_v1_admin_proto_rawDescGZIP(), []int{23}
+}
+
+func (x *ClientInfo) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+func (x *ClientInfo) GetRole() Role {
+	if x != nil {
+		return x.Role
+	}
+	return Role_ROLE_UNSPECIFIED
+}
+
+func (x *ClientInfo) GetPin() string {
+	if x != nil {
+		return x.Pin
+	}
+	return ""
+}
+
+func (x *ClientInfo) GetSource() string {
+	if x != nil {
+		return x.Source
+	}
+	return ""
+}
+
+func (x *ClientInfo) GetCreatedAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.CreatedAt
+	}
+	return nil
+}
+
+// RemoveClientRequest names the client by pin.
+type RemoveClientRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Pin           string                 `protobuf:"bytes,1,opt,name=pin,proto3" json:"pin,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *RemoveClientRequest) Reset() {
+	*x = RemoveClientRequest{}
+	mi := &file_signer_v1_admin_proto_msgTypes[24]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RemoveClientRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RemoveClientRequest) ProtoMessage() {}
+
+func (x *RemoveClientRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_signer_v1_admin_proto_msgTypes[24]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RemoveClientRequest.ProtoReflect.Descriptor instead.
+func (*RemoveClientRequest) Descriptor() ([]byte, []int) {
+	return file_signer_v1_admin_proto_rawDescGZIP(), []int{24}
+}
+
+func (x *RemoveClientRequest) GetPin() string {
+	if x != nil {
+		return x.Pin
+	}
+	return ""
+}
+
+// RemoveClientResponse is empty.
+type RemoveClientResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *RemoveClientResponse) Reset() {
+	*x = RemoveClientResponse{}
+	mi := &file_signer_v1_admin_proto_msgTypes[25]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RemoveClientResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RemoveClientResponse) ProtoMessage() {}
+
+func (x *RemoveClientResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_signer_v1_admin_proto_msgTypes[25]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RemoveClientResponse.ProtoReflect.Descriptor instead.
+func (*RemoveClientResponse) Descriptor() ([]byte, []int) {
+	return file_signer_v1_admin_proto_rawDescGZIP(), []int{25}
+}
+
 var File_signer_v1_admin_proto protoreflect.FileDescriptor
 
 const file_signer_v1_admin_proto_rawDesc = "" +
@@ -1163,7 +1543,33 @@ const file_signer_v1_admin_proto_rawDesc = "" +
 	"\x10already_imported\x18\x04 \x01(\bR\x0falreadyImported\")\n" +
 	"\x10ResetTOTPRequest\x12\x15\n" +
 	"\x06key_id\x18\x01 \x01(\tR\x05keyId\"\x13\n" +
-	"\x11ResetTOTPResponse2\xdb\x05\n" +
+	"\x11ResetTOTPResponse\"\x8c\x01\n" +
+	"\x16CreateJoinTokenRequest\x12\x12\n" +
+	"\x04name\x18\x01 \x01(\tR\x04name\x12#\n" +
+	"\x04role\x18\x02 \x01(\x0e2\x0f.signer.v1.RoleR\x04role\x12\x1f\n" +
+	"\vttl_seconds\x18\x03 \x01(\rR\n" +
+	"ttlSeconds\x12\x18\n" +
+	"\areplace\x18\x04 \x01(\bR\areplace\"\x8b\x01\n" +
+	"\x17CreateJoinTokenResponse\x12\x16\n" +
+	"\x06secret\x18\x01 \x01(\fR\x06secret\x12\x1d\n" +
+	"\n" +
+	"server_pin\x18\x02 \x01(\fR\tserverPin\x129\n" +
+	"\n" +
+	"expires_at\x18\x03 \x01(\v2\x1a.google.protobuf.TimestampR\texpiresAt\"\x14\n" +
+	"\x12ListClientsRequest\"F\n" +
+	"\x13ListClientsResponse\x12/\n" +
+	"\aclients\x18\x01 \x03(\v2\x15.signer.v1.ClientInfoR\aclients\"\xaa\x01\n" +
+	"\n" +
+	"ClientInfo\x12\x12\n" +
+	"\x04name\x18\x01 \x01(\tR\x04name\x12#\n" +
+	"\x04role\x18\x02 \x01(\x0e2\x0f.signer.v1.RoleR\x04role\x12\x10\n" +
+	"\x03pin\x18\x03 \x01(\tR\x03pin\x12\x16\n" +
+	"\x06source\x18\x04 \x01(\tR\x06source\x129\n" +
+	"\n" +
+	"created_at\x18\x05 \x01(\v2\x1a.google.protobuf.TimestampR\tcreatedAt\"'\n" +
+	"\x13RemoveClientRequest\x12\x10\n" +
+	"\x03pin\x18\x01 \x01(\tR\x03pin\"\x16\n" +
+	"\x14RemoveClientResponse2\xec\a\n" +
 	"\fAdminService\x12>\n" +
 	"\x04Init\x12\x16.signer.v1.InitRequest\x1a\x17.signer.v1.InitResponse\"\x05\x8a\xb5\x18\x01\x02\x12D\n" +
 	"\x06Unlock\x12\x18.signer.v1.UnlockRequest\x1a\x19.signer.v1.UnlockResponse\"\x05\x8a\xb5\x18\x01\x02\x12>\n" +
@@ -1173,7 +1579,10 @@ const file_signer_v1_admin_proto_rawDesc = "" +
 	"\x0eExportMnemonic\x12 .signer.v1.ExportMnemonicRequest\x1a!.signer.v1.ExportMnemonicResponse\"\x05\x8a\xb5\x18\x01\x02\x12M\n" +
 	"\bListKeys\x12\x1a.signer.v1.ListKeysRequest\x1a\x1b.signer.v1.ListKeysResponse\"\b\x8a\xb5\x18\x01\x02\x90\x02\x01\x12S\n" +
 	"\vImportOwner\x12\x1d.signer.v1.ImportOwnerRequest\x1a\x1e.signer.v1.ImportOwnerResponse\"\x05\x8a\xb5\x18\x01\x02\x12M\n" +
-	"\tResetTOTP\x12\x1b.signer.v1.ResetTOTPRequest\x1a\x1c.signer.v1.ResetTOTPResponse\"\x05\x8a\xb5\x18\x01\x02B\x94\x01\n" +
+	"\tResetTOTP\x12\x1b.signer.v1.ResetTOTPRequest\x1a\x1c.signer.v1.ResetTOTPResponse\"\x05\x8a\xb5\x18\x01\x02\x12_\n" +
+	"\x0fCreateJoinToken\x12!.signer.v1.CreateJoinTokenRequest\x1a\".signer.v1.CreateJoinTokenResponse\"\x05\x8a\xb5\x18\x01\x02\x12V\n" +
+	"\vListClients\x12\x1d.signer.v1.ListClientsRequest\x1a\x1e.signer.v1.ListClientsResponse\"\b\x8a\xb5\x18\x01\x02\x90\x02\x01\x12V\n" +
+	"\fRemoveClient\x12\x1e.signer.v1.RemoveClientRequest\x1a\x1f.signer.v1.RemoveClientResponse\"\x05\x8a\xb5\x18\x01\x02B\x94\x01\n" +
 	"\rcom.signer.v1B\n" +
 	"AdminProtoP\x01Z2github.com/dv-net/dv-signer/api/signer/v1;signerv1\xa2\x02\x03SXX\xaa\x02\tSigner.V1\xca\x02\tSigner\\V1\xe2\x02\x15Signer\\V1\\GPBMetadata\xea\x02\n" +
 	"Signer::V1b\x06proto3"
@@ -1190,7 +1599,7 @@ func file_signer_v1_admin_proto_rawDescGZIP() []byte {
 	return file_signer_v1_admin_proto_rawDescData
 }
 
-var file_signer_v1_admin_proto_msgTypes = make([]protoimpl.MessageInfo, 19)
+var file_signer_v1_admin_proto_msgTypes = make([]protoimpl.MessageInfo, 26)
 var file_signer_v1_admin_proto_goTypes = []any{
 	(*InitRequest)(nil),                  // 0: signer.v1.InitRequest
 	(*InitResponse)(nil),                 // 1: signer.v1.InitResponse
@@ -1211,46 +1620,65 @@ var file_signer_v1_admin_proto_goTypes = []any{
 	(*ImportOwnerResponse)(nil),          // 16: signer.v1.ImportOwnerResponse
 	(*ResetTOTPRequest)(nil),             // 17: signer.v1.ResetTOTPRequest
 	(*ResetTOTPResponse)(nil),            // 18: signer.v1.ResetTOTPResponse
-	(VaultState)(0),                      // 19: signer.v1.VaultState
-	(*timestamppb.Timestamp)(nil),        // 20: google.protobuf.Timestamp
-	(KeyOrigin)(0),                       // 21: signer.v1.KeyOrigin
-	(*MigratedWallet)(nil),               // 22: signer.v1.MigratedWallet
-	(*MigratedColdWallets)(nil),          // 23: signer.v1.MigratedColdWallets
-	(*ColdWalletList)(nil),               // 24: signer.v1.ColdWalletList
+	(*CreateJoinTokenRequest)(nil),       // 19: signer.v1.CreateJoinTokenRequest
+	(*CreateJoinTokenResponse)(nil),      // 20: signer.v1.CreateJoinTokenResponse
+	(*ListClientsRequest)(nil),           // 21: signer.v1.ListClientsRequest
+	(*ListClientsResponse)(nil),          // 22: signer.v1.ListClientsResponse
+	(*ClientInfo)(nil),                   // 23: signer.v1.ClientInfo
+	(*RemoveClientRequest)(nil),          // 24: signer.v1.RemoveClientRequest
+	(*RemoveClientResponse)(nil),         // 25: signer.v1.RemoveClientResponse
+	(VaultState)(0),                      // 26: signer.v1.VaultState
+	(*timestamppb.Timestamp)(nil),        // 27: google.protobuf.Timestamp
+	(KeyOrigin)(0),                       // 28: signer.v1.KeyOrigin
+	(*MigratedWallet)(nil),               // 29: signer.v1.MigratedWallet
+	(*MigratedColdWallets)(nil),          // 30: signer.v1.MigratedColdWallets
+	(*ColdWalletList)(nil),               // 31: signer.v1.ColdWalletList
+	(Role)(0),                            // 32: signer.v1.Role
 }
 var file_signer_v1_admin_proto_depIdxs = []int32{
-	19, // 0: signer.v1.UnlockResponse.state:type_name -> signer.v1.VaultState
-	20, // 1: signer.v1.BackupResponse.created_at:type_name -> google.protobuf.Timestamp
+	26, // 0: signer.v1.UnlockResponse.state:type_name -> signer.v1.VaultState
+	27, // 1: signer.v1.BackupResponse.created_at:type_name -> google.protobuf.Timestamp
 	14, // 2: signer.v1.ListKeysResponse.keys:type_name -> signer.v1.KeyInfo
-	21, // 3: signer.v1.KeyInfo.origin:type_name -> signer.v1.KeyOrigin
-	20, // 4: signer.v1.KeyInfo.created_at:type_name -> google.protobuf.Timestamp
-	20, // 5: signer.v1.KeyInfo.exported_at:type_name -> google.protobuf.Timestamp
-	22, // 6: signer.v1.ImportOwnerRequest.wallets:type_name -> signer.v1.MigratedWallet
-	23, // 7: signer.v1.ImportOwnerRequest.cold_wallets:type_name -> signer.v1.MigratedColdWallets
-	24, // 8: signer.v1.ImportOwnerResponse.cold_lists:type_name -> signer.v1.ColdWalletList
-	0,  // 9: signer.v1.AdminService.Init:input_type -> signer.v1.InitRequest
-	2,  // 10: signer.v1.AdminService.Unlock:input_type -> signer.v1.UnlockRequest
-	4,  // 11: signer.v1.AdminService.Lock:input_type -> signer.v1.LockRequest
-	6,  // 12: signer.v1.AdminService.ChangeMasterPassword:input_type -> signer.v1.ChangeMasterPasswordRequest
-	8,  // 13: signer.v1.AdminService.Backup:input_type -> signer.v1.BackupRequest
-	10, // 14: signer.v1.AdminService.ExportMnemonic:input_type -> signer.v1.ExportMnemonicRequest
-	12, // 15: signer.v1.AdminService.ListKeys:input_type -> signer.v1.ListKeysRequest
-	15, // 16: signer.v1.AdminService.ImportOwner:input_type -> signer.v1.ImportOwnerRequest
-	17, // 17: signer.v1.AdminService.ResetTOTP:input_type -> signer.v1.ResetTOTPRequest
-	1,  // 18: signer.v1.AdminService.Init:output_type -> signer.v1.InitResponse
-	3,  // 19: signer.v1.AdminService.Unlock:output_type -> signer.v1.UnlockResponse
-	5,  // 20: signer.v1.AdminService.Lock:output_type -> signer.v1.LockResponse
-	7,  // 21: signer.v1.AdminService.ChangeMasterPassword:output_type -> signer.v1.ChangeMasterPasswordResponse
-	9,  // 22: signer.v1.AdminService.Backup:output_type -> signer.v1.BackupResponse
-	11, // 23: signer.v1.AdminService.ExportMnemonic:output_type -> signer.v1.ExportMnemonicResponse
-	13, // 24: signer.v1.AdminService.ListKeys:output_type -> signer.v1.ListKeysResponse
-	16, // 25: signer.v1.AdminService.ImportOwner:output_type -> signer.v1.ImportOwnerResponse
-	18, // 26: signer.v1.AdminService.ResetTOTP:output_type -> signer.v1.ResetTOTPResponse
-	18, // [18:27] is the sub-list for method output_type
-	9,  // [9:18] is the sub-list for method input_type
-	9,  // [9:9] is the sub-list for extension type_name
-	9,  // [9:9] is the sub-list for extension extendee
-	0,  // [0:9] is the sub-list for field type_name
+	28, // 3: signer.v1.KeyInfo.origin:type_name -> signer.v1.KeyOrigin
+	27, // 4: signer.v1.KeyInfo.created_at:type_name -> google.protobuf.Timestamp
+	27, // 5: signer.v1.KeyInfo.exported_at:type_name -> google.protobuf.Timestamp
+	29, // 6: signer.v1.ImportOwnerRequest.wallets:type_name -> signer.v1.MigratedWallet
+	30, // 7: signer.v1.ImportOwnerRequest.cold_wallets:type_name -> signer.v1.MigratedColdWallets
+	31, // 8: signer.v1.ImportOwnerResponse.cold_lists:type_name -> signer.v1.ColdWalletList
+	32, // 9: signer.v1.CreateJoinTokenRequest.role:type_name -> signer.v1.Role
+	27, // 10: signer.v1.CreateJoinTokenResponse.expires_at:type_name -> google.protobuf.Timestamp
+	23, // 11: signer.v1.ListClientsResponse.clients:type_name -> signer.v1.ClientInfo
+	32, // 12: signer.v1.ClientInfo.role:type_name -> signer.v1.Role
+	27, // 13: signer.v1.ClientInfo.created_at:type_name -> google.protobuf.Timestamp
+	0,  // 14: signer.v1.AdminService.Init:input_type -> signer.v1.InitRequest
+	2,  // 15: signer.v1.AdminService.Unlock:input_type -> signer.v1.UnlockRequest
+	4,  // 16: signer.v1.AdminService.Lock:input_type -> signer.v1.LockRequest
+	6,  // 17: signer.v1.AdminService.ChangeMasterPassword:input_type -> signer.v1.ChangeMasterPasswordRequest
+	8,  // 18: signer.v1.AdminService.Backup:input_type -> signer.v1.BackupRequest
+	10, // 19: signer.v1.AdminService.ExportMnemonic:input_type -> signer.v1.ExportMnemonicRequest
+	12, // 20: signer.v1.AdminService.ListKeys:input_type -> signer.v1.ListKeysRequest
+	15, // 21: signer.v1.AdminService.ImportOwner:input_type -> signer.v1.ImportOwnerRequest
+	17, // 22: signer.v1.AdminService.ResetTOTP:input_type -> signer.v1.ResetTOTPRequest
+	19, // 23: signer.v1.AdminService.CreateJoinToken:input_type -> signer.v1.CreateJoinTokenRequest
+	21, // 24: signer.v1.AdminService.ListClients:input_type -> signer.v1.ListClientsRequest
+	24, // 25: signer.v1.AdminService.RemoveClient:input_type -> signer.v1.RemoveClientRequest
+	1,  // 26: signer.v1.AdminService.Init:output_type -> signer.v1.InitResponse
+	3,  // 27: signer.v1.AdminService.Unlock:output_type -> signer.v1.UnlockResponse
+	5,  // 28: signer.v1.AdminService.Lock:output_type -> signer.v1.LockResponse
+	7,  // 29: signer.v1.AdminService.ChangeMasterPassword:output_type -> signer.v1.ChangeMasterPasswordResponse
+	9,  // 30: signer.v1.AdminService.Backup:output_type -> signer.v1.BackupResponse
+	11, // 31: signer.v1.AdminService.ExportMnemonic:output_type -> signer.v1.ExportMnemonicResponse
+	13, // 32: signer.v1.AdminService.ListKeys:output_type -> signer.v1.ListKeysResponse
+	16, // 33: signer.v1.AdminService.ImportOwner:output_type -> signer.v1.ImportOwnerResponse
+	18, // 34: signer.v1.AdminService.ResetTOTP:output_type -> signer.v1.ResetTOTPResponse
+	20, // 35: signer.v1.AdminService.CreateJoinToken:output_type -> signer.v1.CreateJoinTokenResponse
+	22, // 36: signer.v1.AdminService.ListClients:output_type -> signer.v1.ListClientsResponse
+	25, // 37: signer.v1.AdminService.RemoveClient:output_type -> signer.v1.RemoveClientResponse
+	26, // [26:38] is the sub-list for method output_type
+	14, // [14:26] is the sub-list for method input_type
+	14, // [14:14] is the sub-list for extension type_name
+	14, // [14:14] is the sub-list for extension extendee
+	0,  // [0:14] is the sub-list for field type_name
 }
 
 func init() { file_signer_v1_admin_proto_init() }
@@ -1266,7 +1694,7 @@ func file_signer_v1_admin_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_signer_v1_admin_proto_rawDesc), len(file_signer_v1_admin_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   19,
+			NumMessages:   26,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

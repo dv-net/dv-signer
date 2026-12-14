@@ -21,6 +21,11 @@ builds:
       - -X github.com/dv-net/dv-signer/internal/build.BuildDate={{.Date}}
       - -X github.com/dv-net/dv-signer/internal/build.Release=true
 
+release:
+  prerelease: auto
+  mode: replace
+  replace_existing_artifacts: true
+
 checksum:
   algorithm: sha256
 

@@ -18,7 +18,6 @@ import (
 	"github.com/dv-net/mx/logger"
 )
 
-// Record key layout (see docs/PLAN.md §4).
 const (
 	KeyVaultHeader  = "meta/vault"       // vault header: KDF params, salt, wrapped DEK and identity key
 	KeyUnlockState  = "meta/unlock"      // failed unlock attempts and cooldown, survives restarts
@@ -32,6 +31,7 @@ const (
 	PrefixImportKey = "importkey/"       // importkey/<id> -> HPKE import key (private part sealed)
 	PrefixMigrated  = "migrated/"        // migrated/<processing owner id> -> import result (public data)
 	PrefixRefund    = "refund/"          // refund/<key_id>/last -> unix time; refund/<key_id>/r/<request_id> -> binding
+	PrefixClients   = "clients/"         // clients/<pin> -> joined TCP client: name, role (public data)
 	KeyLastExport   = "meta/last_export" // time of the last ExportMnemonic (vault.export_interval)
 	KeyAuditSeq     = "meta/audit_seq"   // last audit sequence number (entries go to the log)
 )

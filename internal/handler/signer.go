@@ -8,6 +8,7 @@ import (
 
 	signerv1 "github.com/dv-net/dv-signer/api/signer/v1"
 	"github.com/dv-net/dv-signer/api/signer/v1/signerv1connect"
+	"github.com/dv-net/dv-signer/internal/clients"
 	"github.com/dv-net/dv-signer/internal/keys"
 	"github.com/dv-net/dv-signer/internal/migrate"
 	"github.com/dv-net/dv-signer/internal/policy"
@@ -26,6 +27,7 @@ type signerHandler struct {
 	migrate     *migrate.Service
 	version     string
 	evmChainIDs []uint64
+	clients     *clients.Registry
 }
 
 func (h *signerHandler) SignEVM(ctx context.Context, req *connect.Request[signerv1.SignEVMRequest]) (*connect.Response[signerv1.SignEVMResponse], error) {

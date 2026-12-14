@@ -33,6 +33,8 @@ const (
 // reflection-formatted method names, remove the leading slash and convert the remaining slash to a
 // period.
 const (
+	// SignerServiceJoinProcedure is the fully-qualified name of the SignerService's Join RPC.
+	SignerServiceJoinProcedure = "/signer.v1.SignerService/Join"
 	// SignerServiceStatusProcedure is the fully-qualified name of the SignerService's Status RPC.
 	SignerServiceStatusProcedure = "/signer.v1.SignerService/Status"
 	// SignerServiceGetImportKeyProcedure is the fully-qualified name of the SignerService's
@@ -89,6 +91,15 @@ const (
 
 // SignerServiceClient is a client for the signer.v1.SignerService service.
 type SignerServiceClient interface {
+	// Register the calling client: its TLS client certificate (by SPKI pin)
+	// becomes a client with the name and role of the join token. The secret is
+	// the one-time part of the join code (`dv-signer admin join-token`); a token
+	// is used once and expires. A client that is already registered gets its
+	// registration back without a secret, so a retried join succeeds.
+	// Errors: PermissionDenied - unknown, used or expired secret;
+	// AlreadyExists - another client has this name (token without replace);
+	// FailedPrecondition - the vault is not initialized.
+	Join(context.Context, *connect.Request[v1.JoinRequest]) (*connect.Response[v1.JoinResponse], error)
 	// Vault state; processing uses it to pause signing work while locked.
 	Status(context.Context, *connect.Request[v1.StatusRequest]) (*connect.Response[v1.StatusResponse], error)
 	// Import key for encrypting a mnemonic on the client side (HPKE, X25519).
@@ -182,6 +193,12 @@ func NewSignerServiceClient(httpClient connect.HTTPClient, baseURL string, opts 
 	baseURL = strings.TrimRight(baseURL, "/")
 	signerServiceMethods := v1.File_signer_v1_signer_proto.Services().ByName("SignerService").Methods()
 	return &signerServiceClient{
+		join: connect.NewClient[v1.JoinRequest, v1.JoinResponse](
+			httpClient,
+			baseURL+SignerServiceJoinProcedure,
+			connect.WithSchema(signerServiceMethods.ByName("Join")),
+			connect.WithClientOptions(opts...),
+		),
 		status: connect.NewClient[v1.StatusRequest, v1.StatusResponse](
 			httpClient,
 			baseURL+SignerServiceStatusProcedure,
@@ -307,6 +324,7 @@ func NewSignerServiceClient(httpClient connect.HTTPClient, baseURL string, opts 
 
 // signerServiceClient implements SignerServiceClient.
 type signerServiceClient struct {
+	join                     *connect.Client[v1.JoinRequest, v1.JoinResponse]
 	status                   *connect.Client[v1.StatusRequest, v1.StatusResponse]
 	getImportKey             *connect.Client[v1.GetImportKeyRequest, v1.GetImportKeyResponse]
 	createKey                *connect.Client[v1.CreateKeyRequest, v1.CreateKeyResponse]
@@ -326,6 +344,11 @@ type signerServiceClient struct {
 	signTron                 *connect.Client[v1.SignTronRequest, v1.SignTronResponse]
 	signTON                  *connect.Client[v1.SignTONRequest, v1.SignTONResponse]
 	signRescueEVM            *connect.Client[v1.SignRescueEVMRequest, v1.SignRescueEVMResponse]
+}
+
+// Join calls signer.v1.SignerService.Join.
+func (c *signerServiceClient) Join(ctx context.Context, req *connect.Request[v1.JoinRequest]) (*connect.Response[v1.JoinResponse], error) {
+	return c.join.CallUnary(ctx, req)
 }
 
 // Status calls signer.v1.SignerService.Status.
@@ -425,6 +448,15 @@ func (c *signerServiceClient) SignRescueEVM(ctx context.Context, req *connect.Re
 
 // SignerServiceHandler is an implementation of the signer.v1.SignerService service.
 type SignerServiceHandler interface {
+	// Register the calling client: its TLS client certificate (by SPKI pin)
+	// becomes a client with the name and role of the join token. The secret is
+	// the one-time part of the join code (`dv-signer admin join-token`); a token
+	// is used once and expires. A client that is already registered gets its
+	// registration back without a secret, so a retried join succeeds.
+	// Errors: PermissionDenied - unknown, used or expired secret;
+	// AlreadyExists - another client has this name (token without replace);
+	// FailedPrecondition - the vault is not initialized.
+	Join(context.Context, *connect.Request[v1.JoinRequest]) (*connect.Response[v1.JoinResponse], error)
 	// Vault state; processing uses it to pause signing work while locked.
 	Status(context.Context, *connect.Request[v1.StatusRequest]) (*connect.Response[v1.StatusResponse], error)
 	// Import key for encrypting a mnemonic on the client side (HPKE, X25519).
@@ -514,6 +546,12 @@ type SignerServiceHandler interface {
 // and JSON codecs. They also support gzip compression.
 func NewSignerServiceHandler(svc SignerServiceHandler, opts ...connect.HandlerOption) (string, http.Handler) {
 	signerServiceMethods := v1.File_signer_v1_signer_proto.Services().ByName("SignerService").Methods()
+	signerServiceJoinHandler := connect.NewUnaryHandler(
+		SignerServiceJoinProcedure,
+		svc.Join,
+		connect.WithSchema(signerServiceMethods.ByName("Join")),
+		connect.WithHandlerOptions(opts...),
+	)
 	signerServiceStatusHandler := connect.NewUnaryHandler(
 		SignerServiceStatusProcedure,
 		svc.Status,
@@ -636,6 +674,8 @@ func NewSignerServiceHandler(svc SignerServiceHandler, opts ...connect.HandlerOp
 	)
 	return "/signer.v1.SignerService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
+		case SignerServiceJoinProcedure:
+			signerServiceJoinHandler.ServeHTTP(w, r)
 		case SignerServiceStatusProcedure:
 			signerServiceStatusHandler.ServeHTTP(w, r)
 		case SignerServiceGetImportKeyProcedure:
@@ -682,6 +722,10 @@ func NewSignerServiceHandler(svc SignerServiceHandler, opts ...connect.HandlerOp
 
 // UnimplementedSignerServiceHandler returns CodeUnimplemented from all methods.
 type UnimplementedSignerServiceHandler struct{}
+
+func (UnimplementedSignerServiceHandler) Join(context.Context, *connect.Request[v1.JoinRequest]) (*connect.Response[v1.JoinResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("signer.v1.SignerService.Join is not implemented"))
+}
 
 func (UnimplementedSignerServiceHandler) Status(context.Context, *connect.Request[v1.StatusRequest]) (*connect.Response[v1.StatusResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("signer.v1.SignerService.Status is not implemented"))

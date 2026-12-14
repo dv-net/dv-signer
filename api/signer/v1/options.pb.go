@@ -22,8 +22,9 @@ const (
 	_ = protoimpl.EnforceVersion(protoimpl.MaxVersion - 20)
 )
 
-// Role of a caller. On TCP it is taken from server.clients in config (by SPKI
-// pin of the mTLS client certificate), never from the certificate itself.
+// Role of a caller. On TCP it is taken from the registered clients
+// (server.clients in config, or joined with a join code) by the SPKI pin of the
+// mTLS client certificate, never from the certificate itself.
 // ROLE_ADMIN exists only on the admin unix socket (peer uid by SO_PEERCRED).
 type Role int32
 
@@ -35,6 +36,10 @@ const (
 	Role_ROLE_ADMIN Role = 2
 	// Health and metrics only.
 	Role_ROLE_MONITORING Role = 3
+	// A client whose pin is not registered yet, while a join token is open
+	// (`dv-signer admin join-token`): may call only SignerService.Join.
+	// Without an open token such a client is refused in the TLS handshake.
+	Role_ROLE_JOINING Role = 4
 )
 
 // Enum value maps for Role.
@@ -44,12 +49,14 @@ var (
 		1: "ROLE_PROCESSING",
 		2: "ROLE_ADMIN",
 		3: "ROLE_MONITORING",
+		4: "ROLE_JOINING",
 	}
 	Role_value = map[string]int32{
 		"ROLE_UNSPECIFIED": 0,
 		"ROLE_PROCESSING":  1,
 		"ROLE_ADMIN":       2,
 		"ROLE_MONITORING":  3,
+		"ROLE_JOINING":     4,
 	}
 )
 
@@ -104,13 +111,14 @@ var File_signer_v1_options_proto protoreflect.FileDescriptor
 
 const file_signer_v1_options_proto_rawDesc = "" +
 	"\n" +
-	"\x17signer/v1/options.proto\x12\tsigner.v1\x1a google/protobuf/descriptor.proto*V\n" +
+	"\x17signer/v1/options.proto\x12\tsigner.v1\x1a google/protobuf/descriptor.proto*h\n" +
 	"\x04Role\x12\x14\n" +
 	"\x10ROLE_UNSPECIFIED\x10\x00\x12\x13\n" +
 	"\x0fROLE_PROCESSING\x10\x01\x12\x0e\n" +
 	"\n" +
 	"ROLE_ADMIN\x10\x02\x12\x13\n" +
-	"\x0fROLE_MONITORING\x10\x03:V\n" +
+	"\x0fROLE_MONITORING\x10\x03\x12\x10\n" +
+	"\fROLE_JOINING\x10\x04:V\n" +
 	"\rallowed_roles\x12\x1e.google.protobuf.MethodOptions\x18ц\x03 \x03(\x0e2\x0f.signer.v1.RoleR\fallowedRolesB\x96\x01\n" +
 	"\rcom.signer.v1B\fOptionsProtoP\x01Z2github.com/dv-net/dv-signer/api/signer/v1;signerv1\xa2\x02\x03SXX\xaa\x02\tSigner.V1\xca\x02\tSigner\\V1\xe2\x02\x15Signer\\V1\\GPBMetadata\xea\x02\n" +
 	"Signer::V1b\x06proto3"

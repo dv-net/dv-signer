@@ -12,6 +12,20 @@ import "signer/v1/options.proto";
 // (the only export is AdminService.ExportMnemonic on the admin socket).
 // Secrets in requests are `bytes`, never `string`, so the server can zero them.
 service SignerService {
+  // Register the calling client: its TLS client certificate (by SPKI pin)
+  // becomes a client with the name and role of the join token. The secret is
+  // the one-time part of the join code (`dv-signer admin join-token`); a token
+  // is used once and expires. A client that is already registered gets its
+  // registration back without a secret, so a retried join succeeds.
+  // Errors: PermissionDenied - unknown, used or expired secret;
+  // AlreadyExists - another client has this name (token without replace);
+  // FailedPrecondition - the vault is not initialized.
+  rpc Join(JoinRequest) returns (JoinResponse) {
+    option (allowed_roles) = ROLE_JOINING;
+    option (allowed_roles) = ROLE_PROCESSING;
+    option (allowed_roles) = ROLE_MONITORING;
+  }
+
   // Vault state; processing uses it to pause signing work while locked.
   rpc Status(StatusRequest) returns (StatusResponse) {
     option (allowed_roles) = ROLE_PROCESSING;
@@ -178,6 +192,23 @@ message StatusResponse {
   // `dv-signer admin init`) and verify signatures with the configured key,
   // never with this field at run time.
   bytes identity_public_key = 5;
+}
+
+// ----- Join -----
+
+// JoinRequest carries the secret of the join code.
+message JoinRequest {
+  bytes secret = 1;
+}
+
+// JoinResponse is the registration of the calling client.
+message JoinResponse {
+  // Ed25519 identity public key of the signer, 32 bytes: the client puts it
+  // in its config. Trusted because the server was verified by the pin of the
+  // join code.
+  bytes identity_public_key = 1;
+  string client_name = 2;
+  Role role = 3;
 }
 
 // ----- Import key -----

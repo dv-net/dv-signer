@@ -11,33 +11,22 @@ import (
 	"strconv"
 
 	signerv1 "github.com/dv-net/dv-signer/api/signer/v1"
+	"github.com/dv-net/dv-signer/internal/auth"
+	"github.com/dv-net/dv-signer/internal/clients"
 )
 
-// Peer is the authenticated caller of a request.
-type Peer struct {
-	// Client name from config (TCP) or "uid:<n>" (admin socket).
-	Name string
-	Role signerv1.Role
-	// "tcp" or "unix".
-	Transport string
-}
+// Peer is the authenticated caller of a request (internal/auth).
+type Peer = auth.Peer
 
 const (
 	transportTCP  = "tcp"
 	transportUnix = "unix"
 )
 
-type peerKey struct{}
-
-func withPeer(ctx context.Context, p Peer) context.Context {
-	return context.WithValue(ctx, peerKey{}, p)
-}
+func withPeer(ctx context.Context, p Peer) context.Context { return auth.WithPeer(ctx, p) }
 
 // PeerFrom returns the caller set by the transport middleware.
-func PeerFrom(ctx context.Context) (Peer, bool) {
-	p, ok := ctx.Value(peerKey{}).(Peer)
-	return p, ok
-}
+func PeerFrom(ctx context.Context) (Peer, bool) { return auth.PeerFrom(ctx) }
 
 // spkiPin is hex sha256 of the certificate SubjectPublicKeyInfo (DER).
 func spkiPin(cert *x509.Certificate) string {
@@ -45,20 +34,27 @@ func spkiPin(cert *x509.Certificate) string {
 	return hex.EncodeToString(sum[:])
 }
 
-// tcpPeer resolves the caller from the verified client certificate. TLS
-// already rejected unknown pins in VerifyConnection; this only maps to a role.
-func tcpPeer(clients map[string]clientInfo, next http.Handler) http.Handler {
+// tcpPeer resolves the caller from the client certificate pin. A registered pin
+// gets its role; an unknown one gets ROLE_JOINING while a join token is open
+// (all of them share the name "joining", so one rate limit applies), else 401:
+// the window may have closed after the handshake.
+func tcpPeer(reg *clients.Registry, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.TLS == nil || len(r.TLS.PeerCertificates) == 0 {
 			http.Error(w, "client certificate required", http.StatusUnauthorized)
 			return
 		}
-		c, ok := clients[spkiPin(r.TLS.PeerCertificates[0])]
-		if !ok {
+		pin := spkiPin(r.TLS.PeerCertificates[0])
+		p := Peer{Pin: pin, Transport: transportTCP}
+		if c, ok := reg.Lookup(pin); ok {
+			p.Name, p.Role = c.Name, c.Role
+		} else if reg.JoinOpen() {
+			p.Name, p.Role = "joining", signerv1.Role_ROLE_JOINING
+		} else {
 			http.Error(w, "unknown client", http.StatusUnauthorized)
 			return
 		}
-		next.ServeHTTP(w, r.WithContext(withPeer(r.Context(), Peer{Name: c.name, Role: c.role, Transport: transportTCP})))
+		next.ServeHTTP(w, r.WithContext(withPeer(r.Context(), p)))
 	})
 }
 

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"slices"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/btcsuite/btcd/btcutil/base58"
@@ -30,8 +31,8 @@ type Server struct {
 	Listen          string        `yaml:"listen" default:"localhost:9443" validate:"required,hostname_port" usage:"single listen address (TLS 1.3, mTLS required)" example:"0.0.0.0:9443"`
 	CertFile        string        `yaml:"cert_file" validate:"required,file" usage:"server TLS certificate (PEM)" example:"/etc/dv-signer/tls/server.pem"`
 	KeyFile         string        `yaml:"key_file" validate:"required,file" usage:"server TLS private key (PEM), mode 0600" example:"/etc/dv-signer/tls/server.key"`
-	ClientCAFile    string        `yaml:"client_ca_file" validate:"required,file" usage:"CA that issues client certificates" example:"/etc/dv-signer/tls/clients-ca.pem"`
-	Clients         []Client      `yaml:"clients" usage:"allowed clients, matched by pinned SPKI fingerprint"`
+	ClientCAFile    string        `yaml:"client_ca_file" usage:"deprecated, not used: clients are trusted only by their pin (server.clients or dv-signer admin join-token)"`
+	Clients         []Client      `yaml:"clients" usage:"static clients, matched by the SPKI pin of their certificate; usually empty: clients join with dv-signer admin join-token"`
 	AdminSocket     string        `yaml:"admin_socket" default:"/run/dv-signer/admin.sock" validate:"required" usage:"unix socket of the admin role (init, unlock, backup, export); admin is never served on TCP" example:"/run/dv-signer/admin.sock"`
 	AdminUIDs       []uint32      `yaml:"admin_uids" env:"ADMIN_UIDS" validate:"required,min=1" usage:"uids allowed to use the admin socket (checked by SO_PEERCRED)" example:"0,1001"`
 	AdminGroup      string        `yaml:"admin_group" usage:"group owning the admin socket (mode 0660); empty keeps the process group" example:"dv-signer-admin"`
@@ -41,7 +42,9 @@ type Server struct {
 	RateLimitRPS    int           `yaml:"rate_limit_rps" default:"50" validate:"gte=1" usage:"max requests per second per client" example:"50"`
 }
 
-// Client is an allowed mTLS client. Role is taken from here, not from the certificate.
+// Client is an allowed mTLS client, trusted by pin only (no CA). Role is taken
+// from here, not from the certificate. Clients can also join at run time
+// (dv-signer admin join-token); those are kept in the database.
 //
 // Keys must be single words equal to the field name: aconfig maps slice-of-struct
 // elements via strings.Title(key) + FieldByName and ignores yaml tags.
@@ -55,10 +58,6 @@ type Client struct {
 
 // Validate checks clients: mx/cfg does not validate struct elements inside slices.
 func (s *Server) Validate() error {
-	if len(s.Clients) == 0 {
-		return errors.New("server.clients: at least one client is required")
-	}
-
 	v := validator.New()
 	names := make(map[string]struct{}, len(s.Clients))
 	pins := make(map[string]struct{}, len(s.Clients))
@@ -70,11 +69,12 @@ func (s *Server) Validate() error {
 		if _, ok := names[c.Name]; ok {
 			return fmt.Errorf("server.clients[%d]: duplicate name %q", i, c.Name)
 		}
-		if _, ok := pins[c.Pin]; ok {
+		pin := strings.ToLower(c.Pin)
+		if _, ok := pins[pin]; ok {
 			return fmt.Errorf("server.clients[%d]: duplicate pin", i)
 		}
 		names[c.Name] = struct{}{}
-		pins[c.Pin] = struct{}{}
+		pins[pin] = struct{}{}
 	}
 
 	return nil

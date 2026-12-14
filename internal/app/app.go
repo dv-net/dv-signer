@@ -1,6 +1,3 @@
-// Package app is the composition root of the signer: it wires storage, vault,
-// key service and server from the config, runs them and closes them in order.
-// cmd/app only parses flags, loads the config and creates the logger.
 package app
 
 import (
@@ -19,6 +16,7 @@ import (
 	signerv1 "github.com/dv-net/dv-signer/api/signer/v1"
 	"github.com/dv-net/dv-signer/internal/audit"
 	"github.com/dv-net/dv-signer/internal/build"
+	"github.com/dv-net/dv-signer/internal/clients"
 	"github.com/dv-net/dv-signer/internal/config"
 	"github.com/dv-net/dv-signer/internal/handler"
 	"github.com/dv-net/dv-signer/internal/hardening"
@@ -153,6 +151,18 @@ func New(conf *config.Config, configFiles []string, log logger.Logger) (a *App, 
 
 	a.audit = audit.New(a.db, a.log, nil)
 
+	reg, err := clients.New(a.db, conf.Server.Clients, nil)
+	if err != nil {
+		return nil, err
+	}
+	serverPin, err := server.CertPin(conf.Server.CertFile, conf.Server.KeyFile)
+	if err != nil {
+		return nil, err
+	}
+	if conf.Server.ClientCAFile != "" {
+		log.Warnw("server.client_ca_file is not used: clients are trusted only by their pin; remove it", "config", "server.client_ca_file")
+	}
+
 	hd := handler.Deps{
 		Vault:          a.vault,
 		Keys:           a.keys,
@@ -164,12 +174,14 @@ func New(conf *config.Config, configFiles []string, log logger.Logger) (a *App, 
 		BackupDir:      conf.Storage.BackupDir,
 		ExportInterval: conf.Vault.ExportInterval,
 		EVMChainIDs:    conf.Networks.EVMChainIDs,
+		Clients:        reg,
+		ServerPin:      serverPin,
 		Version:        build.Short(),
 	}
 	if a.server, err = server.New(conf.Server, log, server.Handlers{
 		Signer: handler.NewSigner(hd),
 		Admin:  handler.NewAdmin(hd),
-	}, a.audit); err != nil {
+	}, a.audit, reg); err != nil {
 		return nil, fmt.Errorf("init server: %w", err)
 	}
 
@@ -269,7 +281,7 @@ func reencryptAll(tx *storage.Txn, rewrap vault.Rewrap) (int, error) {
 // belong to the developer, only warn.
 func checkFiles(conf *config.Config, configFiles []string, log logger.Logger) error {
 	spec := hardening.FileSpec{
-		ReadOnly: append(slices.Clone(configFiles), conf.Server.CertFile, conf.Server.KeyFile, conf.Server.ClientCAFile),
+		ReadOnly: append(slices.Clone(configFiles), conf.Server.CertFile, conf.Server.KeyFile),
 		Secret:   []string{conf.Server.KeyFile},
 	}
 	if exe, err := os.Executable(); err == nil {

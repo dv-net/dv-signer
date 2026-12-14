@@ -4,8 +4,9 @@ package signer.v1;
 
 import "google/protobuf/descriptor.proto";
 
-// Role of a caller. On TCP it is taken from server.clients in config (by SPKI
-// pin of the mTLS client certificate), never from the certificate itself.
+// Role of a caller. On TCP it is taken from the registered clients
+// (server.clients in config, or joined with a join code) by the SPKI pin of the
+// mTLS client certificate, never from the certificate itself.
 // ROLE_ADMIN exists only on the admin unix socket (peer uid by SO_PEERCRED).
 enum Role {
   ROLE_UNSPECIFIED = 0;
@@ -15,6 +16,10 @@ enum Role {
   ROLE_ADMIN = 2;
   // Health and metrics only.
   ROLE_MONITORING = 3;
+  // A client whose pin is not registered yet, while a join token is open
+  // (`dv-signer admin join-token`): may call only SignerService.Join.
+  // Without an open token such a client is refused in the TLS handshake.
+  ROLE_JOINING = 4;
 }
 
 extend google.protobuf.MethodOptions {
