@@ -667,6 +667,15 @@ func TestTOTPEnrollmentRoles(t *testing.T) {
 	if rule := violationRule(err); rule != "totp.not_enrolled" {
 		t.Fatalf("rule %q", rule)
 	}
+	_, err = p.AttestColdWalletsBatch(ctx, connect.NewRequest(&signerv1.AttestColdWalletsBatchRequest{
+		KeyId: k.Msg.KeyId, Lists: []*signerv1.ColdWallets{{Chain: signerv1.Chain_CHAIN_EVM}}, TotpCode: []byte("123456"),
+	}))
+	wantCode(t, err, connect.CodePermissionDenied)
+	if rule := violationRule(err); rule != "totp.not_enrolled" {
+		t.Fatalf("batch rule %q", rule)
+	}
+	_, err = p.AttestColdWalletsBatch(ctx, connect.NewRequest(&signerv1.AttestColdWalletsBatchRequest{KeyId: k.Msg.KeyId, TotpCode: []byte("123456")}))
+	wantCode(t, err, connect.CodeInvalidArgument)
 
 	st, err := p.GetTOTPStatus(ctx, connect.NewRequest(&signerv1.GetTOTPStatusRequest{KeyId: k.Msg.KeyId}))
 	if err != nil || st.Msg.State != signerv1.TOTPState_TOTP_STATE_NONE {

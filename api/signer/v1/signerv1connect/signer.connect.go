@@ -72,6 +72,9 @@ const (
 	// SignerServiceAttestColdWalletsProcedure is the fully-qualified name of the SignerService's
 	// AttestColdWallets RPC.
 	SignerServiceAttestColdWalletsProcedure = "/signer.v1.SignerService/AttestColdWallets"
+	// SignerServiceAttestColdWalletsBatchProcedure is the fully-qualified name of the SignerService's
+	// AttestColdWalletsBatch RPC.
+	SignerServiceAttestColdWalletsBatchProcedure = "/signer.v1.SignerService/AttestColdWalletsBatch"
 	// SignerServiceApproveWithdrawalProcedure is the fully-qualified name of the SignerService's
 	// ApproveWithdrawal RPC.
 	SignerServiceApproveWithdrawalProcedure = "/signer.v1.SignerService/ApproveWithdrawal"
@@ -161,6 +164,16 @@ type SignerServiceClient interface {
 	// Replaces the whole list (as processing does today), bumps its version.
 	// Requires an unlocked vault (TOTP secret is under DEK).
 	AttestColdWallets(context.Context, *connect.Request[v1.AttestColdWalletsRequest]) (*connect.Response[v1.AttestColdWalletsResponse], error)
+	// Verify one TOTP code and attest the cold wallet lists of several chains
+	// at once: the code is consumed once, every list is replaced and gets a new
+	// version, all or none. Each chain at most once.
+	//
+	// With more than one list the lists may only shrink: each item carries the
+	// current list of its chain signed by this signer, and the new addresses
+	// must be a subset of it (policy rule cold_list.batch_adds). So one
+	// intercepted code can not add a destination to several chains; adding needs
+	// a code per chain (AttestColdWallets, or a batch of one list).
+	AttestColdWalletsBatch(context.Context, *connect.Request[v1.AttestColdWalletsBatchRequest]) (*connect.Response[v1.AttestColdWalletsBatchResponse], error)
 	// Verify a TOTP code and approve one external withdrawal.
 	// Called synchronously when processing creates the transfer; the later
 	// Sign* with the same request_id must match destination, asset and amount.
@@ -283,6 +296,12 @@ func NewSignerServiceClient(httpClient connect.HTTPClient, baseURL string, opts 
 			connect.WithSchema(signerServiceMethods.ByName("AttestColdWallets")),
 			connect.WithClientOptions(opts...),
 		),
+		attestColdWalletsBatch: connect.NewClient[v1.AttestColdWalletsBatchRequest, v1.AttestColdWalletsBatchResponse](
+			httpClient,
+			baseURL+SignerServiceAttestColdWalletsBatchProcedure,
+			connect.WithSchema(signerServiceMethods.ByName("AttestColdWalletsBatch")),
+			connect.WithClientOptions(opts...),
+		),
 		approveWithdrawal: connect.NewClient[v1.ApproveWithdrawalRequest, v1.ApproveWithdrawalResponse](
 			httpClient,
 			baseURL+SignerServiceApproveWithdrawalProcedure,
@@ -338,6 +357,7 @@ type signerServiceClient struct {
 	getTOTPStatus            *connect.Client[v1.GetTOTPStatusRequest, v1.GetTOTPStatusResponse]
 	verifyTOTP               *connect.Client[v1.VerifyTOTPRequest, v1.VerifyTOTPResponse]
 	attestColdWallets        *connect.Client[v1.AttestColdWalletsRequest, v1.AttestColdWalletsResponse]
+	attestColdWalletsBatch   *connect.Client[v1.AttestColdWalletsBatchRequest, v1.AttestColdWalletsBatchResponse]
 	approveWithdrawal        *connect.Client[v1.ApproveWithdrawalRequest, v1.ApproveWithdrawalResponse]
 	signBitcoinLike          *connect.Client[v1.SignBitcoinLikeRequest, v1.SignBitcoinLikeResponse]
 	signEVM                  *connect.Client[v1.SignEVMRequest, v1.SignEVMResponse]
@@ -414,6 +434,11 @@ func (c *signerServiceClient) VerifyTOTP(ctx context.Context, req *connect.Reque
 // AttestColdWallets calls signer.v1.SignerService.AttestColdWallets.
 func (c *signerServiceClient) AttestColdWallets(ctx context.Context, req *connect.Request[v1.AttestColdWalletsRequest]) (*connect.Response[v1.AttestColdWalletsResponse], error) {
 	return c.attestColdWallets.CallUnary(ctx, req)
+}
+
+// AttestColdWalletsBatch calls signer.v1.SignerService.AttestColdWalletsBatch.
+func (c *signerServiceClient) AttestColdWalletsBatch(ctx context.Context, req *connect.Request[v1.AttestColdWalletsBatchRequest]) (*connect.Response[v1.AttestColdWalletsBatchResponse], error) {
+	return c.attestColdWalletsBatch.CallUnary(ctx, req)
 }
 
 // ApproveWithdrawal calls signer.v1.SignerService.ApproveWithdrawal.
@@ -518,6 +543,16 @@ type SignerServiceHandler interface {
 	// Replaces the whole list (as processing does today), bumps its version.
 	// Requires an unlocked vault (TOTP secret is under DEK).
 	AttestColdWallets(context.Context, *connect.Request[v1.AttestColdWalletsRequest]) (*connect.Response[v1.AttestColdWalletsResponse], error)
+	// Verify one TOTP code and attest the cold wallet lists of several chains
+	// at once: the code is consumed once, every list is replaced and gets a new
+	// version, all or none. Each chain at most once.
+	//
+	// With more than one list the lists may only shrink: each item carries the
+	// current list of its chain signed by this signer, and the new addresses
+	// must be a subset of it (policy rule cold_list.batch_adds). So one
+	// intercepted code can not add a destination to several chains; adding needs
+	// a code per chain (AttestColdWallets, or a batch of one list).
+	AttestColdWalletsBatch(context.Context, *connect.Request[v1.AttestColdWalletsBatchRequest]) (*connect.Response[v1.AttestColdWalletsBatchResponse], error)
 	// Verify a TOTP code and approve one external withdrawal.
 	// Called synchronously when processing creates the transfer; the later
 	// Sign* with the same request_id must match destination, asset and amount.
@@ -636,6 +671,12 @@ func NewSignerServiceHandler(svc SignerServiceHandler, opts ...connect.HandlerOp
 		connect.WithSchema(signerServiceMethods.ByName("AttestColdWallets")),
 		connect.WithHandlerOptions(opts...),
 	)
+	signerServiceAttestColdWalletsBatchHandler := connect.NewUnaryHandler(
+		SignerServiceAttestColdWalletsBatchProcedure,
+		svc.AttestColdWalletsBatch,
+		connect.WithSchema(signerServiceMethods.ByName("AttestColdWalletsBatch")),
+		connect.WithHandlerOptions(opts...),
+	)
 	signerServiceApproveWithdrawalHandler := connect.NewUnaryHandler(
 		SignerServiceApproveWithdrawalProcedure,
 		svc.ApproveWithdrawal,
@@ -702,6 +743,8 @@ func NewSignerServiceHandler(svc SignerServiceHandler, opts ...connect.HandlerOp
 			signerServiceVerifyTOTPHandler.ServeHTTP(w, r)
 		case SignerServiceAttestColdWalletsProcedure:
 			signerServiceAttestColdWalletsHandler.ServeHTTP(w, r)
+		case SignerServiceAttestColdWalletsBatchProcedure:
+			signerServiceAttestColdWalletsBatchHandler.ServeHTTP(w, r)
 		case SignerServiceApproveWithdrawalProcedure:
 			signerServiceApproveWithdrawalHandler.ServeHTTP(w, r)
 		case SignerServiceSignBitcoinLikeProcedure:
@@ -777,6 +820,10 @@ func (UnimplementedSignerServiceHandler) VerifyTOTP(context.Context, *connect.Re
 
 func (UnimplementedSignerServiceHandler) AttestColdWallets(context.Context, *connect.Request[v1.AttestColdWalletsRequest]) (*connect.Response[v1.AttestColdWalletsResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("signer.v1.SignerService.AttestColdWallets is not implemented"))
+}
+
+func (UnimplementedSignerServiceHandler) AttestColdWalletsBatch(context.Context, *connect.Request[v1.AttestColdWalletsBatchRequest]) (*connect.Response[v1.AttestColdWalletsBatchResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("signer.v1.SignerService.AttestColdWalletsBatch is not implemented"))
 }
 
 func (UnimplementedSignerServiceHandler) ApproveWithdrawal(context.Context, *connect.Request[v1.ApproveWithdrawalRequest]) (*connect.Response[v1.ApproveWithdrawalResponse], error) {

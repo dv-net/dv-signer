@@ -134,6 +134,19 @@ service SignerService {
     option (allowed_roles) = ROLE_PROCESSING;
   }
 
+  // Verify one TOTP code and attest the cold wallet lists of several chains
+  // at once: the code is consumed once, every list is replaced and gets a new
+  // version, all or none. Each chain at most once.
+  //
+  // With more than one list the lists may only shrink: each item carries the
+  // current list of its chain signed by this signer, and the new addresses
+  // must be a subset of it (policy rule cold_list.batch_adds). So one
+  // intercepted code can not add a destination to several chains; adding needs
+  // a code per chain (AttestColdWallets, or a batch of one list).
+  rpc AttestColdWalletsBatch(AttestColdWalletsBatchRequest) returns (AttestColdWalletsBatchResponse) {
+    option (allowed_roles) = ROLE_PROCESSING;
+  }
+
   // Verify a TOTP code and approve one external withdrawal.
   // Called synchronously when processing creates the transfer; the later
   // Sign* with the same request_id must match destination, asset and amount.
@@ -603,6 +616,30 @@ message AttestColdWalletsRequest {
 // AttestColdWalletsResponse returns the list to store in processing.
 message AttestColdWalletsResponse {
   ColdWalletList cold_list = 1;
+}
+
+message AttestColdWalletsBatchRequest {
+  string key_id = 1;
+  // At least one, each chain at most once.
+  repeated ColdWallets lists = 2;
+  // 6-digit TOTP code as ASCII bytes, consumed once for all lists.
+  bytes totp_code = 3;
+}
+
+// ColdWallets is the full new list of one chain; empty addresses clear it.
+message ColdWallets {
+  Chain chain = 1;
+  repeated string addresses = 2;
+  // The current list of the chain as this signer attested it (the latest
+  // version). Required in a batch of several lists; unset if the chain has
+  // never been attested (then the new list must be empty).
+  ColdWalletList current = 3;
+}
+
+// AttestColdWalletsBatchResponse returns the lists to store in processing, in
+// the order of the request.
+message AttestColdWalletsBatchResponse {
+  repeated ColdWalletList cold_lists = 1;
 }
 
 // ApproveWithdrawalRequest describes one external withdrawal.
