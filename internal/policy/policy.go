@@ -326,40 +326,159 @@ func totpOutcome(err error) string {
 // AttestColdWallets replaces the cold wallet list of one chain after a valid
 // TOTP code and returns it signed by the identity key.
 func (s *Service) AttestColdWallets(ctx context.Context, keyID string, chain signerv1.Chain, addresses []string, code []byte) (*signerv1.ColdWalletList, error) {
-	if err := s.keys.Exists(keyID); err != nil {
-		return nil, err
-	}
-	norm, err := s.normalizeColdList(chain, addresses)
+	lists, err := s.AttestColdWalletsBatch(ctx, keyID, []*signerv1.ColdWallets{{Chain: chain, Addresses: addresses}}, code)
 	if err != nil {
 		return nil, err
 	}
+	return lists[0], nil
+}
 
-	var list *signerv1.ColdWalletList
-	err = s.withCode(ctx, keyID, code, true, func(tx *storage.Txn, _ *totpRecord) error {
-		var version uint64
-		if raw, err := tx.Get(coldKey(keyID, chain)); err == nil {
-			if version, err = strconv.ParseUint(string(raw), 10, 64); err != nil {
+// AttestColdWalletsBatch replaces the cold wallet lists of several chains
+// after one valid TOTP code: the code is consumed once, all lists or none are
+// changed. The lists are returned signed, in the order of the request.
+func (s *Service) AttestColdWalletsBatch(ctx context.Context, keyID string, items []*signerv1.ColdWallets, code []byte) ([]*signerv1.ColdWalletList, error) {
+	if err := s.keys.Exists(keyID); err != nil {
+		return nil, err
+	}
+	if len(items) == 0 {
+		return nil, fmt.Errorf("%w: no cold wallet lists", ErrInvalidArgument)
+	}
+	norms := make([][]string, len(items))
+	seen := make(map[signerv1.Chain]struct{}, len(items))
+	for i, it := range items {
+		if it == nil {
+			return nil, fmt.Errorf("%w: empty cold wallet list item", ErrInvalidArgument)
+		}
+		if _, dup := seen[it.Chain]; dup {
+			return nil, fmt.Errorf("%w: chain %s is given twice", ErrInvalidArgument, it.Chain)
+		}
+		seen[it.Chain] = struct{}{}
+		norm, err := s.normalizeColdList(it.Chain, it.Addresses)
+		if err != nil {
+			return nil, err
+		}
+		norms[i] = norm
+	}
+	// Several lists may only shrink: one intercepted code must not add a
+	// destination to every chain at once. Checked before the code is consumed.
+	var expected []uint64
+	if len(items) > 1 {
+		expected = make([]uint64, len(items))
+		for i, it := range items {
+			v, err := s.checkShrinks(keyID, it, norms[i])
+			if err != nil {
+				return nil, err
+			}
+			expected[i] = v
+		}
+	}
+
+	var lists []*signerv1.ColdWalletList
+	err := s.withCode(ctx, keyID, code, true, func(tx *storage.Txn, _ *totpRecord) error {
+		lists = make([]*signerv1.ColdWalletList, 0, len(items))
+		activeFrom := s.opts.Now().Add(s.opts.ColdListDelay).Unix()
+		for i, it := range items {
+			var version uint64
+			if raw, err := tx.Get(coldKey(keyID, it.Chain)); err == nil {
+				if version, err = strconv.ParseUint(string(raw), 10, 64); err != nil {
+					return err
+				}
+			} else if !errors.Is(err, storage.ErrNotFound) {
 				return err
 			}
-		} else if !errors.Is(err, storage.ErrNotFound) {
-			return err
-		}
-		version++
+			if expected != nil && version != expected[i] {
+				// attested concurrently after the check: the subset was checked against an old list
+				return Deny("cold_list.stale_version", "the %s list changed meanwhile (version %d), retry", it.Chain, version)
+			}
+			version++
 
-		activeFrom := s.opts.Now().Add(s.opts.ColdListDelay).Unix()
-		var err error
-		if list, err = s.signColdList(keyID, chain, version, activeFrom, norm); err != nil {
-			return err
+			list, err := s.signColdList(keyID, it.Chain, version, activeFrom, norms[i])
+			if err != nil {
+				return err
+			}
+			if err := tx.Set(coldKey(keyID, it.Chain), []byte(strconv.FormatUint(version, 10))); err != nil {
+				return err
+			}
+			lists = append(lists, list)
 		}
-		return tx.Set(coldKey(keyID, chain), []byte(strconv.FormatUint(version, 10)))
+		return nil
 	})
 	if err != nil {
 		return nil, err
 	}
-	audit.Set(ctx, "cold_list_version", strconv.FormatUint(list.Version, 10), "cold_addresses", strings.Join(norm, ","),
-		"cold_active_from", time.Unix(list.ActiveFrom, 0).UTC().Format(time.RFC3339))
-	s.log.Infow("cold wallet list attested", "key_id", keyID, "chain", chain.String(), "version", list.Version, "addresses", len(norm))
-	return list, nil
+
+	chains := make([]string, len(lists))
+	versions := make([]string, len(lists))
+	addresses := make([]string, len(lists))
+	for i, l := range lists {
+		chains[i] = l.Chain.String()
+		versions[i] = strconv.FormatUint(l.Version, 10)
+		addresses[i] = strings.Join(norms[i], ",")
+		s.log.Infow("cold wallet list attested", "key_id", keyID, "chain", l.Chain.String(), "version", l.Version, "addresses", len(norms[i]))
+	}
+	if len(lists) == 1 {
+		audit.Set(ctx, "cold_list_version", versions[0], "cold_addresses", addresses[0])
+	} else {
+		// one value per list, in the order of cold_chains
+		audit.Set(ctx, "cold_chains", strings.Join(chains, ";"), "cold_list_version", strings.Join(versions, ";"),
+			"cold_addresses", strings.Join(addresses, ";"))
+	}
+	audit.Set(ctx, "cold_active_from", time.Unix(lists[0].ActiveFrom, 0).UTC().Format(time.RFC3339))
+	return lists, nil
+}
+
+// checkShrinks checks that the new list norm of a batch item removes addresses
+// only: item.Current must be the current list of the chain signed by this
+// signer, and norm a subset of it. Returns the current version (0: none).
+func (s *Service) checkShrinks(keyID string, item *signerv1.ColdWallets, norm []string) (uint64, error) {
+	raw, err := s.db.Get(coldKey(keyID, item.Chain))
+	if err != nil && !errors.Is(err, storage.ErrNotFound) {
+		return 0, err
+	}
+	var current uint64
+	if err == nil {
+		if current, err = strconv.ParseUint(string(raw), 10, 64); err != nil {
+			return 0, err
+		}
+	}
+
+	cur := item.Current
+	if cur == nil {
+		if current != 0 {
+			return 0, Deny("cold_list.batch_current", "a batch of several lists needs the current %s list (version %d)", item.Chain, current)
+		}
+		if len(norm) > 0 {
+			return 0, Deny("cold_list.batch_adds", "a batch of several lists may only remove addresses: %s has no list yet; add with a code per chain", item.Chain)
+		}
+		return 0, nil
+	}
+	if cur.KeyId != keyID || cur.Chain != item.Chain {
+		return 0, Deny("cold_list.batch_current", "the current list of %s belongs to another key or chain", item.Chain)
+	}
+	identity, err := s.vault.IdentityPublic()
+	if err != nil {
+		return 0, err
+	}
+	msg, err := attest.ColdWalletList{KeyID: cur.KeyId, Chain: uint32(cur.Chain), Version: cur.Version, ActiveFrom: cur.ActiveFrom, Addresses: cur.Addresses}.Message() //nolint:gosec // enum
+	if err != nil {
+		return 0, Deny("cold_list.batch_current", "the current list of %s: %v", item.Chain, err)
+	}
+	if err := attest.Verify(identity, msg, cur.Signature); err != nil {
+		return 0, Deny("cold_list.batch_current", "the current list of %s is not signed by this signer", item.Chain)
+	}
+	if cur.Version != current {
+		return 0, Deny("cold_list.stale_version", "the current list of %s has version %d, current %d", item.Chain, cur.Version, current)
+	}
+	have := make(map[string]struct{}, len(cur.Addresses))
+	for _, a := range cur.Addresses {
+		have[a] = struct{}{}
+	}
+	for _, a := range norm {
+		if _, ok := have[a]; !ok {
+			return 0, Deny("cold_list.batch_adds", "a batch of several lists may only remove addresses: %s is not on the %s list; add with a code per chain", a, item.Chain)
+		}
+	}
+	return current, nil
 }
 
 // normalizeColdList returns the canonical, sorted, unique addresses of a list.

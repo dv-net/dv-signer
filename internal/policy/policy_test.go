@@ -404,3 +404,108 @@ func TestNormalizeAddress(t *testing.T) {
 		}
 	}
 }
+
+func TestColdListBatch(t *testing.T) {
+	e := newEnv(t)
+	e.enroll()
+	ctx := context.Background()
+	evm := "0x1111111111111111111111111111111111111111"
+	evm2 := "0x2222222222222222222222222222222222222222"
+	tron := "TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t"
+	ident, _ := e.vault.IdentityPublic()
+	type cw = signerv1.ColdWallets
+	evmC, tronC := signerv1.Chain_CHAIN_EVM, signerv1.Chain_CHAIN_TRON
+
+	// nothing attested yet: a batch may only keep the lists empty
+	if _, err := e.svc.AttestColdWalletsBatch(ctx, e.keyID, []*cw{{Chain: evmC, Addresses: []string{evm}}, {Chain: tronC}}, e.code()); rule(err) != "cold_list.batch_adds" {
+		t.Fatalf("add to a chain without a list: %v", err)
+	}
+	if _, err := e.svc.AttestColdWalletsBatch(ctx, e.keyID, []*cw{{Chain: evmC}, {Chain: tronC}}, e.code()); err != nil {
+		t.Fatalf("empty lists: %v", err)
+	}
+
+	// one list in a batch may add, as AttestColdWallets
+	l, err := e.svc.AttestColdWalletsBatch(ctx, e.keyID, []*cw{{Chain: evmC, Addresses: []string{evm, evm2}}}, e.code())
+	if err != nil {
+		t.Fatal(err)
+	}
+	evmL := l[0]
+	tronL, err := e.svc.AttestColdWallets(ctx, e.keyID, tronC, []string{tron}, e.code())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if evmL.Version != 2 || tronL.Version != 2 {
+		t.Fatalf("versions %d %d", evmL.Version, tronL.Version)
+	}
+
+	// refused before the code: nothing changes, the code stays usable
+	c := e.code()
+	forged := proto.Clone(evmL).(*signerv1.ColdWalletList)
+	forged.Addresses = append(forged.Addresses, "0xffffffffffffffffffffffffffffffffffffffff")
+	for name, tc := range map[string]struct {
+		items []*cw
+		rule  string
+	}{
+		"adds an address":    {[]*cw{{Chain: evmC, Addresses: []string{evm, "0x3333333333333333333333333333333333333333"}, Current: evmL}, {Chain: tronC, Current: tronL}}, "cold_list.batch_adds"},
+		"no current list":    {[]*cw{{Chain: evmC, Addresses: []string{evm}}, {Chain: tronC, Current: tronL}}, "cold_list.batch_current"},
+		"forged current":     {[]*cw{{Chain: evmC, Addresses: []string{"0xffffffffffffffffffffffffffffffffffffffff"}, Current: forged}, {Chain: tronC, Current: tronL}}, "cold_list.batch_current"},
+		"current of a chain": {[]*cw{{Chain: evmC, Current: tronL}, {Chain: tronC, Current: tronL}}, "cold_list.batch_current"},
+	} {
+		if _, err := e.svc.AttestColdWalletsBatch(ctx, e.keyID, tc.items, c); rule(err) != tc.rule {
+			t.Fatalf("%s: %v", name, err)
+		}
+	}
+	for name, items := range map[string][]*cw{
+		"empty":         nil,
+		"nil item":      {nil},
+		"twice a chain": {{Chain: evmC, Current: evmL}, {Chain: evmC, Current: evmL}},
+		"bad address":   {{Chain: evmC, Current: evmL}, {Chain: tronC, Addresses: []string{"nope"}, Current: tronL}},
+		"not enabled":   {{Chain: evmC, Current: evmL}, {Chain: signerv1.Chain_CHAIN_BITCOIN}},
+	} {
+		if _, err := e.svc.AttestColdWalletsBatch(ctx, e.keyID, items, c); !errors.Is(err, ErrInvalidArgument) {
+			t.Fatalf("%s: %v", name, err)
+		}
+	}
+	if err := e.svc.CheckColdList(ctx, e.keyID, tronC, tronL, tron); err != nil {
+		t.Fatalf("tron list changed by a refused batch: %v", err)
+	}
+
+	// removing from both chains with one code (evm2 is case-insensitive in EVM)
+	lists, err := e.svc.AttestColdWalletsBatch(ctx, e.keyID, []*cw{
+		{Chain: tronC, Current: tronL},
+		{Chain: evmC, Addresses: []string{"0x" + strings.ToUpper(evm2[2:])}, Current: evmL},
+	}, c)
+	if err != nil {
+		t.Fatalf("remove: %v", err)
+	}
+	if len(lists) != 2 || lists[0].Chain != tronC || lists[0].Version != 3 || len(lists[0].Addresses) != 0 ||
+		lists[1].Chain != evmC || lists[1].Version != 3 || len(lists[1].Addresses) != 1 || lists[1].Addresses[0] != evm2 {
+		t.Fatalf("lists %+v", lists)
+	}
+	for _, l := range lists {
+		msg, _ := attest.ColdWalletList{KeyID: l.KeyId, Chain: uint32(l.Chain), Version: l.Version, ActiveFrom: l.ActiveFrom, Addresses: l.Addresses}.Message()
+		if err := attest.Verify(ident, msg, l.Signature); err != nil {
+			t.Fatalf("%s: signature does not verify", l.Chain)
+		}
+	}
+	if err := e.svc.CheckColdList(ctx, e.keyID, tronC, tronL, tron); rule(err) != "cold_list.stale_version" {
+		t.Fatalf("old tron list: %v", err)
+	}
+
+	// the code was consumed once for the whole batch
+	if _, err := e.svc.AttestColdWalletsBatch(ctx, e.keyID, []*cw{{Chain: evmC, Current: lists[1]}, {Chain: tronC, Current: lists[0]}}, c); rule(err) != "totp.replayed" {
+		t.Fatalf("same code twice: %v", err)
+	}
+	// an old current list is refused
+	if _, err := e.svc.AttestColdWalletsBatch(ctx, e.keyID, []*cw{{Chain: evmC, Current: evmL}, {Chain: tronC, Current: lists[0]}}, e.code()); rule(err) != "cold_list.stale_version" {
+		t.Fatalf("old current list: %v", err)
+	}
+
+	// a wrong code changes nothing
+	if _, err := e.svc.AttestColdWalletsBatch(ctx, e.keyID, []*cw{{Chain: evmC, Current: lists[1]}, {Chain: tronC, Current: lists[0]}}, e.wrongCode()); rule(err) != "totp.invalid" {
+		t.Fatalf("wrong code: %v", err)
+	}
+	if err := e.svc.CheckColdList(ctx, e.keyID, evmC, lists[1], evm2); err != nil {
+		t.Fatalf("evm list after a wrong code: %v", err)
+	}
+}

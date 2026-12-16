@@ -161,6 +161,15 @@ func (h *signerHandler) AttestColdWallets(ctx context.Context, req *connect.Requ
 	return connect.NewResponse(&signerv1.AttestColdWalletsResponse{ColdList: list}), nil
 }
 
+func (h *signerHandler) AttestColdWalletsBatch(ctx context.Context, req *connect.Request[signerv1.AttestColdWalletsBatchRequest]) (*connect.Response[signerv1.AttestColdWalletsBatchResponse], error) {
+	defer clear(req.Msg.TotpCode)
+	lists, err := h.policy.AttestColdWalletsBatch(ctx, req.Msg.KeyId, req.Msg.Lists, req.Msg.TotpCode)
+	if err != nil {
+		return nil, signError(err)
+	}
+	return connect.NewResponse(&signerv1.AttestColdWalletsBatchResponse{ColdLists: lists}), nil
+}
+
 func (h *signerHandler) ApproveWithdrawal(ctx context.Context, req *connect.Request[signerv1.ApproveWithdrawalRequest]) (*connect.Response[signerv1.ApproveWithdrawalResponse], error) {
 	defer clear(req.Msg.TotpCode)
 	expires, err := h.policy.ApproveWithdrawal(ctx, req.Msg)

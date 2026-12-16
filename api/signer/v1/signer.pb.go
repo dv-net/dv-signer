@@ -2533,6 +2533,178 @@ func (x *AttestColdWalletsResponse) GetColdList() *ColdWalletList {
 	return nil
 }
 
+type AttestColdWalletsBatchRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	KeyId string                 `protobuf:"bytes,1,opt,name=key_id,json=keyId,proto3" json:"key_id,omitempty"`
+	// At least one, each chain at most once.
+	Lists []*ColdWallets `protobuf:"bytes,2,rep,name=lists,proto3" json:"lists,omitempty"`
+	// 6-digit TOTP code as ASCII bytes, consumed once for all lists.
+	TotpCode      []byte `protobuf:"bytes,3,opt,name=totp_code,json=totpCode,proto3" json:"totp_code,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *AttestColdWalletsBatchRequest) Reset() {
+	*x = AttestColdWalletsBatchRequest{}
+	mi := &file_signer_v1_signer_proto_msgTypes[40]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AttestColdWalletsBatchRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AttestColdWalletsBatchRequest) ProtoMessage() {}
+
+func (x *AttestColdWalletsBatchRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_signer_v1_signer_proto_msgTypes[40]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AttestColdWalletsBatchRequest.ProtoReflect.Descriptor instead.
+func (*AttestColdWalletsBatchRequest) Descriptor() ([]byte, []int) {
+	return file_signer_v1_signer_proto_rawDescGZIP(), []int{40}
+}
+
+func (x *AttestColdWalletsBatchRequest) GetKeyId() string {
+	if x != nil {
+		return x.KeyId
+	}
+	return ""
+}
+
+func (x *AttestColdWalletsBatchRequest) GetLists() []*ColdWallets {
+	if x != nil {
+		return x.Lists
+	}
+	return nil
+}
+
+func (x *AttestColdWalletsBatchRequest) GetTotpCode() []byte {
+	if x != nil {
+		return x.TotpCode
+	}
+	return nil
+}
+
+// ColdWallets is the full new list of one chain; empty addresses clear it.
+type ColdWallets struct {
+	state     protoimpl.MessageState `protogen:"open.v1"`
+	Chain     Chain                  `protobuf:"varint,1,opt,name=chain,proto3,enum=signer.v1.Chain" json:"chain,omitempty"`
+	Addresses []string               `protobuf:"bytes,2,rep,name=addresses,proto3" json:"addresses,omitempty"`
+	// The current list of the chain as this signer attested it (the latest
+	// version). Required in a batch of several lists; unset if the chain has
+	// never been attested (then the new list must be empty).
+	Current       *ColdWalletList `protobuf:"bytes,3,opt,name=current,proto3" json:"current,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ColdWallets) Reset() {
+	*x = ColdWallets{}
+	mi := &file_signer_v1_signer_proto_msgTypes[41]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ColdWallets) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ColdWallets) ProtoMessage() {}
+
+func (x *ColdWallets) ProtoReflect() protoreflect.Message {
+	mi := &file_signer_v1_signer_proto_msgTypes[41]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ColdWallets.ProtoReflect.Descriptor instead.
+func (*ColdWallets) Descriptor() ([]byte, []int) {
+	return file_signer_v1_signer_proto_rawDescGZIP(), []int{41}
+}
+
+func (x *ColdWallets) GetChain() Chain {
+	if x != nil {
+		return x.Chain
+	}
+	return Chain_CHAIN_UNSPECIFIED
+}
+
+func (x *ColdWallets) GetAddresses() []string {
+	if x != nil {
+		return x.Addresses
+	}
+	return nil
+}
+
+func (x *ColdWallets) GetCurrent() *ColdWalletList {
+	if x != nil {
+		return x.Current
+	}
+	return nil
+}
+
+// AttestColdWalletsBatchResponse returns the lists to store in processing, in
+// the order of the request.
+type AttestColdWalletsBatchResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	ColdLists     []*ColdWalletList      `protobuf:"bytes,1,rep,name=cold_lists,json=coldLists,proto3" json:"cold_lists,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *AttestColdWalletsBatchResponse) Reset() {
+	*x = AttestColdWalletsBatchResponse{}
+	mi := &file_signer_v1_signer_proto_msgTypes[42]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AttestColdWalletsBatchResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AttestColdWalletsBatchResponse) ProtoMessage() {}
+
+func (x *AttestColdWalletsBatchResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_signer_v1_signer_proto_msgTypes[42]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AttestColdWalletsBatchResponse.ProtoReflect.Descriptor instead.
+func (*AttestColdWalletsBatchResponse) Descriptor() ([]byte, []int) {
+	return file_signer_v1_signer_proto_rawDescGZIP(), []int{42}
+}
+
+func (x *AttestColdWalletsBatchResponse) GetColdLists() []*ColdWalletList {
+	if x != nil {
+		return x.ColdLists
+	}
+	return nil
+}
+
 // ApproveWithdrawalRequest describes one external withdrawal.
 type ApproveWithdrawalRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -2559,7 +2731,7 @@ type ApproveWithdrawalRequest struct {
 
 func (x *ApproveWithdrawalRequest) Reset() {
 	*x = ApproveWithdrawalRequest{}
-	mi := &file_signer_v1_signer_proto_msgTypes[40]
+	mi := &file_signer_v1_signer_proto_msgTypes[43]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2571,7 +2743,7 @@ func (x *ApproveWithdrawalRequest) String() string {
 func (*ApproveWithdrawalRequest) ProtoMessage() {}
 
 func (x *ApproveWithdrawalRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_signer_v1_signer_proto_msgTypes[40]
+	mi := &file_signer_v1_signer_proto_msgTypes[43]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2584,7 +2756,7 @@ func (x *ApproveWithdrawalRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ApproveWithdrawalRequest.ProtoReflect.Descriptor instead.
 func (*ApproveWithdrawalRequest) Descriptor() ([]byte, []int) {
-	return file_signer_v1_signer_proto_rawDescGZIP(), []int{40}
+	return file_signer_v1_signer_proto_rawDescGZIP(), []int{43}
 }
 
 func (x *ApproveWithdrawalRequest) GetKeyId() string {
@@ -2664,7 +2836,7 @@ type ApproveWithdrawalResponse struct {
 
 func (x *ApproveWithdrawalResponse) Reset() {
 	*x = ApproveWithdrawalResponse{}
-	mi := &file_signer_v1_signer_proto_msgTypes[41]
+	mi := &file_signer_v1_signer_proto_msgTypes[44]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2676,7 +2848,7 @@ func (x *ApproveWithdrawalResponse) String() string {
 func (*ApproveWithdrawalResponse) ProtoMessage() {}
 
 func (x *ApproveWithdrawalResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_signer_v1_signer_proto_msgTypes[41]
+	mi := &file_signer_v1_signer_proto_msgTypes[44]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2689,7 +2861,7 @@ func (x *ApproveWithdrawalResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ApproveWithdrawalResponse.ProtoReflect.Descriptor instead.
 func (*ApproveWithdrawalResponse) Descriptor() ([]byte, []int) {
-	return file_signer_v1_signer_proto_rawDescGZIP(), []int{41}
+	return file_signer_v1_signer_proto_rawDescGZIP(), []int{44}
 }
 
 func (x *ApproveWithdrawalResponse) GetExpiresAt() *timestamppb.Timestamp {
@@ -2730,7 +2902,7 @@ type SignRescueEVMRequest struct {
 
 func (x *SignRescueEVMRequest) Reset() {
 	*x = SignRescueEVMRequest{}
-	mi := &file_signer_v1_signer_proto_msgTypes[42]
+	mi := &file_signer_v1_signer_proto_msgTypes[45]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2742,7 +2914,7 @@ func (x *SignRescueEVMRequest) String() string {
 func (*SignRescueEVMRequest) ProtoMessage() {}
 
 func (x *SignRescueEVMRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_signer_v1_signer_proto_msgTypes[42]
+	mi := &file_signer_v1_signer_proto_msgTypes[45]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2755,7 +2927,7 @@ func (x *SignRescueEVMRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SignRescueEVMRequest.ProtoReflect.Descriptor instead.
 func (*SignRescueEVMRequest) Descriptor() ([]byte, []int) {
-	return file_signer_v1_signer_proto_rawDescGZIP(), []int{42}
+	return file_signer_v1_signer_proto_rawDescGZIP(), []int{45}
 }
 
 func (x *SignRescueEVMRequest) GetCtx() *SignContext {
@@ -2867,7 +3039,7 @@ type Eip1559Fee struct {
 
 func (x *Eip1559Fee) Reset() {
 	*x = Eip1559Fee{}
-	mi := &file_signer_v1_signer_proto_msgTypes[43]
+	mi := &file_signer_v1_signer_proto_msgTypes[46]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2879,7 +3051,7 @@ func (x *Eip1559Fee) String() string {
 func (*Eip1559Fee) ProtoMessage() {}
 
 func (x *Eip1559Fee) ProtoReflect() protoreflect.Message {
-	mi := &file_signer_v1_signer_proto_msgTypes[43]
+	mi := &file_signer_v1_signer_proto_msgTypes[46]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2892,7 +3064,7 @@ func (x *Eip1559Fee) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Eip1559Fee.ProtoReflect.Descriptor instead.
 func (*Eip1559Fee) Descriptor() ([]byte, []int) {
-	return file_signer_v1_signer_proto_rawDescGZIP(), []int{43}
+	return file_signer_v1_signer_proto_rawDescGZIP(), []int{46}
 }
 
 func (x *Eip1559Fee) GetMaxFeePerGas() []byte {
@@ -2919,7 +3091,7 @@ type LegacyFee struct {
 
 func (x *LegacyFee) Reset() {
 	*x = LegacyFee{}
-	mi := &file_signer_v1_signer_proto_msgTypes[44]
+	mi := &file_signer_v1_signer_proto_msgTypes[47]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2931,7 +3103,7 @@ func (x *LegacyFee) String() string {
 func (*LegacyFee) ProtoMessage() {}
 
 func (x *LegacyFee) ProtoReflect() protoreflect.Message {
-	mi := &file_signer_v1_signer_proto_msgTypes[44]
+	mi := &file_signer_v1_signer_proto_msgTypes[47]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2944,7 +3116,7 @@ func (x *LegacyFee) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LegacyFee.ProtoReflect.Descriptor instead.
 func (*LegacyFee) Descriptor() ([]byte, []int) {
-	return file_signer_v1_signer_proto_rawDescGZIP(), []int{44}
+	return file_signer_v1_signer_proto_rawDescGZIP(), []int{47}
 }
 
 func (x *LegacyFee) GetGasPrice() []byte {
@@ -2967,7 +3139,7 @@ type SignRescueEVMResponse struct {
 
 func (x *SignRescueEVMResponse) Reset() {
 	*x = SignRescueEVMResponse{}
-	mi := &file_signer_v1_signer_proto_msgTypes[45]
+	mi := &file_signer_v1_signer_proto_msgTypes[48]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2979,7 +3151,7 @@ func (x *SignRescueEVMResponse) String() string {
 func (*SignRescueEVMResponse) ProtoMessage() {}
 
 func (x *SignRescueEVMResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_signer_v1_signer_proto_msgTypes[45]
+	mi := &file_signer_v1_signer_proto_msgTypes[48]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2992,7 +3164,7 @@ func (x *SignRescueEVMResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SignRescueEVMResponse.ProtoReflect.Descriptor instead.
 func (*SignRescueEVMResponse) Descriptor() ([]byte, []int) {
-	return file_signer_v1_signer_proto_rawDescGZIP(), []int{45}
+	return file_signer_v1_signer_proto_rawDescGZIP(), []int{48}
 }
 
 func (x *SignRescueEVMResponse) GetSignedTx() []byte {
@@ -3040,7 +3212,7 @@ type SignTronRequest struct {
 
 func (x *SignTronRequest) Reset() {
 	*x = SignTronRequest{}
-	mi := &file_signer_v1_signer_proto_msgTypes[46]
+	mi := &file_signer_v1_signer_proto_msgTypes[49]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3052,7 +3224,7 @@ func (x *SignTronRequest) String() string {
 func (*SignTronRequest) ProtoMessage() {}
 
 func (x *SignTronRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_signer_v1_signer_proto_msgTypes[46]
+	mi := &file_signer_v1_signer_proto_msgTypes[49]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3065,7 +3237,7 @@ func (x *SignTronRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SignTronRequest.ProtoReflect.Descriptor instead.
 func (*SignTronRequest) Descriptor() ([]byte, []int) {
-	return file_signer_v1_signer_proto_rawDescGZIP(), []int{46}
+	return file_signer_v1_signer_proto_rawDescGZIP(), []int{49}
 }
 
 func (x *SignTronRequest) GetCtx() *SignContext {
@@ -3108,7 +3280,7 @@ type SignTronResponse struct {
 
 func (x *SignTronResponse) Reset() {
 	*x = SignTronResponse{}
-	mi := &file_signer_v1_signer_proto_msgTypes[47]
+	mi := &file_signer_v1_signer_proto_msgTypes[50]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3120,7 +3292,7 @@ func (x *SignTronResponse) String() string {
 func (*SignTronResponse) ProtoMessage() {}
 
 func (x *SignTronResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_signer_v1_signer_proto_msgTypes[47]
+	mi := &file_signer_v1_signer_proto_msgTypes[50]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3133,7 +3305,7 @@ func (x *SignTronResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SignTronResponse.ProtoReflect.Descriptor instead.
 func (*SignTronResponse) Descriptor() ([]byte, []int) {
-	return file_signer_v1_signer_proto_rawDescGZIP(), []int{47}
+	return file_signer_v1_signer_proto_rawDescGZIP(), []int{50}
 }
 
 func (x *SignTronResponse) GetSignedTx() []byte {
@@ -3165,7 +3337,7 @@ type SignTONRequest struct {
 
 func (x *SignTONRequest) Reset() {
 	*x = SignTONRequest{}
-	mi := &file_signer_v1_signer_proto_msgTypes[48]
+	mi := &file_signer_v1_signer_proto_msgTypes[51]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3177,7 +3349,7 @@ func (x *SignTONRequest) String() string {
 func (*SignTONRequest) ProtoMessage() {}
 
 func (x *SignTONRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_signer_v1_signer_proto_msgTypes[48]
+	mi := &file_signer_v1_signer_proto_msgTypes[51]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3190,7 +3362,7 @@ func (x *SignTONRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SignTONRequest.ProtoReflect.Descriptor instead.
 func (*SignTONRequest) Descriptor() ([]byte, []int) {
-	return file_signer_v1_signer_proto_rawDescGZIP(), []int{48}
+	return file_signer_v1_signer_proto_rawDescGZIP(), []int{51}
 }
 
 func (x *SignTONRequest) GetCtx() *SignContext {
@@ -3233,7 +3405,7 @@ type SignTONResponse struct {
 
 func (x *SignTONResponse) Reset() {
 	*x = SignTONResponse{}
-	mi := &file_signer_v1_signer_proto_msgTypes[49]
+	mi := &file_signer_v1_signer_proto_msgTypes[52]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3245,7 +3417,7 @@ func (x *SignTONResponse) String() string {
 func (*SignTONResponse) ProtoMessage() {}
 
 func (x *SignTONResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_signer_v1_signer_proto_msgTypes[49]
+	mi := &file_signer_v1_signer_proto_msgTypes[52]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3258,7 +3430,7 @@ func (x *SignTONResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SignTONResponse.ProtoReflect.Descriptor instead.
 func (*SignTONResponse) Descriptor() ([]byte, []int) {
-	return file_signer_v1_signer_proto_rawDescGZIP(), []int{49}
+	return file_signer_v1_signer_proto_rawDescGZIP(), []int{52}
 }
 
 func (x *SignTONResponse) GetSignedMessageBoc() []byte {
@@ -3440,7 +3612,18 @@ const file_signer_v1_signer_proto_rawDesc = "" +
 	"\taddresses\x18\x03 \x03(\tR\taddresses\x12\x1b\n" +
 	"\ttotp_code\x18\x04 \x01(\fR\btotpCode\"S\n" +
 	"\x19AttestColdWalletsResponse\x126\n" +
-	"\tcold_list\x18\x01 \x01(\v2\x19.signer.v1.ColdWalletListR\bcoldList\"\xb2\x02\n" +
+	"\tcold_list\x18\x01 \x01(\v2\x19.signer.v1.ColdWalletListR\bcoldList\"\x81\x01\n" +
+	"\x1dAttestColdWalletsBatchRequest\x12\x15\n" +
+	"\x06key_id\x18\x01 \x01(\tR\x05keyId\x12,\n" +
+	"\x05lists\x18\x02 \x03(\v2\x16.signer.v1.ColdWalletsR\x05lists\x12\x1b\n" +
+	"\ttotp_code\x18\x03 \x01(\fR\btotpCode\"\x88\x01\n" +
+	"\vColdWallets\x12&\n" +
+	"\x05chain\x18\x01 \x01(\x0e2\x10.signer.v1.ChainR\x05chain\x12\x1c\n" +
+	"\taddresses\x18\x02 \x03(\tR\taddresses\x123\n" +
+	"\acurrent\x18\x03 \x01(\v2\x19.signer.v1.ColdWalletListR\acurrent\"Z\n" +
+	"\x1eAttestColdWalletsBatchResponse\x128\n" +
+	"\n" +
+	"cold_lists\x18\x01 \x03(\v2\x19.signer.v1.ColdWalletListR\tcoldLists\"\xb2\x02\n" +
 	"\x18ApproveWithdrawalRequest\x12\x15\n" +
 	"\x06key_id\x18\x01 \x01(\tR\x05keyId\x12\x1d\n" +
 	"\n" +
@@ -3499,7 +3682,7 @@ const file_signer_v1_signer_proto_rawDesc = "" +
 	"\x16TOTP_STATE_UNSPECIFIED\x10\x00\x12\x13\n" +
 	"\x0fTOTP_STATE_NONE\x10\x01\x12\x16\n" +
 	"\x12TOTP_STATE_PENDING\x10\x02\x12\x18\n" +
-	"\x14TOTP_STATE_CONFIRMED\x10\x032\xa6\x0e\n" +
+	"\x14TOTP_STATE_CONFIRMED\x10\x032\x9c\x0f\n" +
 	"\rSignerService\x12@\n" +
 	"\x04Join\x12\x16.signer.v1.JoinRequest\x1a\x17.signer.v1.JoinResponse\"\a\x8a\xb5\x18\x03\x04\x01\x03\x12I\n" +
 	"\x06Status\x12\x18.signer.v1.StatusRequest\x1a\x19.signer.v1.StatusResponse\"\n" +
@@ -3517,7 +3700,8 @@ const file_signer_v1_signer_proto_rawDesc = "" +
 	"\rGetTOTPStatus\x12\x1f.signer.v1.GetTOTPStatusRequest\x1a .signer.v1.GetTOTPStatusResponse\"\b\x8a\xb5\x18\x01\x01\x90\x02\x01\x12P\n" +
 	"\n" +
 	"VerifyTOTP\x12\x1c.signer.v1.VerifyTOTPRequest\x1a\x1d.signer.v1.VerifyTOTPResponse\"\x05\x8a\xb5\x18\x01\x01\x12e\n" +
-	"\x11AttestColdWallets\x12#.signer.v1.AttestColdWalletsRequest\x1a$.signer.v1.AttestColdWalletsResponse\"\x05\x8a\xb5\x18\x01\x01\x12e\n" +
+	"\x11AttestColdWallets\x12#.signer.v1.AttestColdWalletsRequest\x1a$.signer.v1.AttestColdWalletsResponse\"\x05\x8a\xb5\x18\x01\x01\x12t\n" +
+	"\x16AttestColdWalletsBatch\x12(.signer.v1.AttestColdWalletsBatchRequest\x1a).signer.v1.AttestColdWalletsBatchResponse\"\x05\x8a\xb5\x18\x01\x01\x12e\n" +
 	"\x11ApproveWithdrawal\x12#.signer.v1.ApproveWithdrawalRequest\x1a$.signer.v1.ApproveWithdrawalResponse\"\x05\x8a\xb5\x18\x01\x01\x12_\n" +
 	"\x0fSignBitcoinLike\x12!.signer.v1.SignBitcoinLikeRequest\x1a\".signer.v1.SignBitcoinLikeResponse\"\x05\x8a\xb5\x18\x01\x01\x12G\n" +
 	"\aSignEVM\x12\x19.signer.v1.SignEVMRequest\x1a\x1a.signer.v1.SignEVMResponse\"\x05\x8a\xb5\x18\x01\x01\x12J\n" +
@@ -3540,7 +3724,7 @@ func file_signer_v1_signer_proto_rawDescGZIP() []byte {
 }
 
 var file_signer_v1_signer_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
-var file_signer_v1_signer_proto_msgTypes = make([]protoimpl.MessageInfo, 50)
+var file_signer_v1_signer_proto_msgTypes = make([]protoimpl.MessageInfo, 53)
 var file_signer_v1_signer_proto_goTypes = []any{
 	(TOTPState)(0),                           // 0: signer.v1.TOTPState
 	(*StatusRequest)(nil),                    // 1: signer.v1.StatusRequest
@@ -3583,117 +3767,126 @@ var file_signer_v1_signer_proto_goTypes = []any{
 	(*VerifyTOTPResponse)(nil),               // 38: signer.v1.VerifyTOTPResponse
 	(*AttestColdWalletsRequest)(nil),         // 39: signer.v1.AttestColdWalletsRequest
 	(*AttestColdWalletsResponse)(nil),        // 40: signer.v1.AttestColdWalletsResponse
-	(*ApproveWithdrawalRequest)(nil),         // 41: signer.v1.ApproveWithdrawalRequest
-	(*ApproveWithdrawalResponse)(nil),        // 42: signer.v1.ApproveWithdrawalResponse
-	(*SignRescueEVMRequest)(nil),             // 43: signer.v1.SignRescueEVMRequest
-	(*Eip1559Fee)(nil),                       // 44: signer.v1.Eip1559Fee
-	(*LegacyFee)(nil),                        // 45: signer.v1.LegacyFee
-	(*SignRescueEVMResponse)(nil),            // 46: signer.v1.SignRescueEVMResponse
-	(*SignTronRequest)(nil),                  // 47: signer.v1.SignTronRequest
-	(*SignTronResponse)(nil),                 // 48: signer.v1.SignTronResponse
-	(*SignTONRequest)(nil),                   // 49: signer.v1.SignTONRequest
-	(*SignTONResponse)(nil),                  // 50: signer.v1.SignTONResponse
-	(VaultState)(0),                          // 51: signer.v1.VaultState
-	(*timestamppb.Timestamp)(nil),            // 52: google.protobuf.Timestamp
-	(Role)(0),                                // 53: signer.v1.Role
-	(*ProcessingWalletBinding)(nil),          // 54: signer.v1.ProcessingWalletBinding
-	(KeyOrigin)(0),                           // 55: signer.v1.KeyOrigin
-	(*AccountPublicKey)(nil),                 // 56: signer.v1.AccountPublicKey
-	(*MigratedWallet)(nil),                   // 57: signer.v1.MigratedWallet
-	(*MigratedColdWallets)(nil),              // 58: signer.v1.MigratedColdWallets
-	(*ColdWalletList)(nil),                   // 59: signer.v1.ColdWalletList
-	(*Derivation)(nil),                       // 60: signer.v1.Derivation
-	(*SignContext)(nil),                      // 61: signer.v1.SignContext
-	(Chain)(0),                               // 62: signer.v1.Chain
-	(*OwnedDestination)(nil),                 // 63: signer.v1.OwnedDestination
+	(*AttestColdWalletsBatchRequest)(nil),    // 41: signer.v1.AttestColdWalletsBatchRequest
+	(*ColdWallets)(nil),                      // 42: signer.v1.ColdWallets
+	(*AttestColdWalletsBatchResponse)(nil),   // 43: signer.v1.AttestColdWalletsBatchResponse
+	(*ApproveWithdrawalRequest)(nil),         // 44: signer.v1.ApproveWithdrawalRequest
+	(*ApproveWithdrawalResponse)(nil),        // 45: signer.v1.ApproveWithdrawalResponse
+	(*SignRescueEVMRequest)(nil),             // 46: signer.v1.SignRescueEVMRequest
+	(*Eip1559Fee)(nil),                       // 47: signer.v1.Eip1559Fee
+	(*LegacyFee)(nil),                        // 48: signer.v1.LegacyFee
+	(*SignRescueEVMResponse)(nil),            // 49: signer.v1.SignRescueEVMResponse
+	(*SignTronRequest)(nil),                  // 50: signer.v1.SignTronRequest
+	(*SignTronResponse)(nil),                 // 51: signer.v1.SignTronResponse
+	(*SignTONRequest)(nil),                   // 52: signer.v1.SignTONRequest
+	(*SignTONResponse)(nil),                  // 53: signer.v1.SignTONResponse
+	(VaultState)(0),                          // 54: signer.v1.VaultState
+	(*timestamppb.Timestamp)(nil),            // 55: google.protobuf.Timestamp
+	(Role)(0),                                // 56: signer.v1.Role
+	(*ProcessingWalletBinding)(nil),          // 57: signer.v1.ProcessingWalletBinding
+	(KeyOrigin)(0),                           // 58: signer.v1.KeyOrigin
+	(*AccountPublicKey)(nil),                 // 59: signer.v1.AccountPublicKey
+	(*MigratedWallet)(nil),                   // 60: signer.v1.MigratedWallet
+	(*MigratedColdWallets)(nil),              // 61: signer.v1.MigratedColdWallets
+	(*ColdWalletList)(nil),                   // 62: signer.v1.ColdWalletList
+	(*Derivation)(nil),                       // 63: signer.v1.Derivation
+	(*SignContext)(nil),                      // 64: signer.v1.SignContext
+	(Chain)(0),                               // 65: signer.v1.Chain
+	(*OwnedDestination)(nil),                 // 66: signer.v1.OwnedDestination
 }
 var file_signer_v1_signer_proto_depIdxs = []int32{
-	51, // 0: signer.v1.StatusResponse.state:type_name -> signer.v1.VaultState
-	52, // 1: signer.v1.StatusResponse.cooldown_until:type_name -> google.protobuf.Timestamp
-	53, // 2: signer.v1.JoinResponse.role:type_name -> signer.v1.Role
-	52, // 3: signer.v1.GetImportKeyResponse.expires_at:type_name -> google.protobuf.Timestamp
-	54, // 4: signer.v1.CreateKeyRequest.processing_wallets:type_name -> signer.v1.ProcessingWalletBinding
+	54, // 0: signer.v1.StatusResponse.state:type_name -> signer.v1.VaultState
+	55, // 1: signer.v1.StatusResponse.cooldown_until:type_name -> google.protobuf.Timestamp
+	56, // 2: signer.v1.JoinResponse.role:type_name -> signer.v1.Role
+	55, // 3: signer.v1.GetImportKeyResponse.expires_at:type_name -> google.protobuf.Timestamp
+	57, // 4: signer.v1.CreateKeyRequest.processing_wallets:type_name -> signer.v1.ProcessingWalletBinding
 	8,  // 5: signer.v1.CreateKeyRequest.generate:type_name -> signer.v1.GenerateKey
 	9,  // 6: signer.v1.CreateKeyRequest.import_key:type_name -> signer.v1.ImportKey
-	55, // 7: signer.v1.CreateKeyResponse.origin:type_name -> signer.v1.KeyOrigin
-	56, // 8: signer.v1.CreateKeyResponse.account_public_keys:type_name -> signer.v1.AccountPublicKey
-	57, // 9: signer.v1.MigrateOwnerRequest.wallets:type_name -> signer.v1.MigratedWallet
-	58, // 10: signer.v1.MigrateOwnerRequest.cold_wallets:type_name -> signer.v1.MigratedColdWallets
-	59, // 11: signer.v1.MigrateOwnerResponse.cold_lists:type_name -> signer.v1.ColdWalletList
-	56, // 12: signer.v1.GetAccountPublicKeysResponse.account_public_keys:type_name -> signer.v1.AccountPublicKey
-	60, // 13: signer.v1.DeriveAddressesRequest.derivations:type_name -> signer.v1.Derivation
+	58, // 7: signer.v1.CreateKeyResponse.origin:type_name -> signer.v1.KeyOrigin
+	59, // 8: signer.v1.CreateKeyResponse.account_public_keys:type_name -> signer.v1.AccountPublicKey
+	60, // 9: signer.v1.MigrateOwnerRequest.wallets:type_name -> signer.v1.MigratedWallet
+	61, // 10: signer.v1.MigrateOwnerRequest.cold_wallets:type_name -> signer.v1.MigratedColdWallets
+	62, // 11: signer.v1.MigrateOwnerResponse.cold_lists:type_name -> signer.v1.ColdWalletList
+	59, // 12: signer.v1.GetAccountPublicKeysResponse.account_public_keys:type_name -> signer.v1.AccountPublicKey
+	63, // 13: signer.v1.DeriveAddressesRequest.derivations:type_name -> signer.v1.Derivation
 	19, // 14: signer.v1.DeriveAddressesResponse.addresses:type_name -> signer.v1.DerivedAddress
-	60, // 15: signer.v1.DerivedAddress.derivation:type_name -> signer.v1.Derivation
-	61, // 16: signer.v1.SignBitcoinLikeRequest.ctx:type_name -> signer.v1.SignContext
-	62, // 17: signer.v1.SignBitcoinLikeRequest.chain:type_name -> signer.v1.Chain
+	63, // 15: signer.v1.DerivedAddress.derivation:type_name -> signer.v1.Derivation
+	64, // 16: signer.v1.SignBitcoinLikeRequest.ctx:type_name -> signer.v1.SignContext
+	65, // 17: signer.v1.SignBitcoinLikeRequest.chain:type_name -> signer.v1.Chain
 	22, // 18: signer.v1.SignBitcoinLikeRequest.inputs:type_name -> signer.v1.TxInput
 	23, // 19: signer.v1.SignBitcoinLikeRequest.outputs:type_name -> signer.v1.TxOutput
 	21, // 20: signer.v1.SignBitcoinLikeRequest.refund_source:type_name -> signer.v1.RefundSource
-	60, // 21: signer.v1.TxInput.derivation:type_name -> signer.v1.Derivation
-	60, // 22: signer.v1.TxOutput.owned:type_name -> signer.v1.Derivation
-	61, // 23: signer.v1.SignEVMRequest.ctx:type_name -> signer.v1.SignContext
-	63, // 24: signer.v1.SignEVMRequest.owned_destination:type_name -> signer.v1.OwnedDestination
-	54, // 25: signer.v1.RegisterProcessingWalletRequest.binding:type_name -> signer.v1.ProcessingWalletBinding
-	54, // 26: signer.v1.ListProcessingWalletsResponse.bindings:type_name -> signer.v1.ProcessingWalletBinding
+	63, // 21: signer.v1.TxInput.derivation:type_name -> signer.v1.Derivation
+	63, // 22: signer.v1.TxOutput.owned:type_name -> signer.v1.Derivation
+	64, // 23: signer.v1.SignEVMRequest.ctx:type_name -> signer.v1.SignContext
+	66, // 24: signer.v1.SignEVMRequest.owned_destination:type_name -> signer.v1.OwnedDestination
+	57, // 25: signer.v1.RegisterProcessingWalletRequest.binding:type_name -> signer.v1.ProcessingWalletBinding
+	57, // 26: signer.v1.ListProcessingWalletsResponse.bindings:type_name -> signer.v1.ProcessingWalletBinding
 	0,  // 27: signer.v1.GetTOTPStatusResponse.state:type_name -> signer.v1.TOTPState
-	52, // 28: signer.v1.GetTOTPStatusResponse.locked_until:type_name -> google.protobuf.Timestamp
-	62, // 29: signer.v1.AttestColdWalletsRequest.chain:type_name -> signer.v1.Chain
-	59, // 30: signer.v1.AttestColdWalletsResponse.cold_list:type_name -> signer.v1.ColdWalletList
-	62, // 31: signer.v1.ApproveWithdrawalRequest.chain:type_name -> signer.v1.Chain
-	60, // 32: signer.v1.ApproveWithdrawalRequest.from:type_name -> signer.v1.Derivation
-	52, // 33: signer.v1.ApproveWithdrawalResponse.expires_at:type_name -> google.protobuf.Timestamp
-	61, // 34: signer.v1.SignRescueEVMRequest.ctx:type_name -> signer.v1.SignContext
-	44, // 35: signer.v1.SignRescueEVMRequest.eip1559:type_name -> signer.v1.Eip1559Fee
-	45, // 36: signer.v1.SignRescueEVMRequest.legacy:type_name -> signer.v1.LegacyFee
-	61, // 37: signer.v1.SignTronRequest.ctx:type_name -> signer.v1.SignContext
-	63, // 38: signer.v1.SignTronRequest.owned_destination:type_name -> signer.v1.OwnedDestination
-	61, // 39: signer.v1.SignTONRequest.ctx:type_name -> signer.v1.SignContext
-	63, // 40: signer.v1.SignTONRequest.owned_destination:type_name -> signer.v1.OwnedDestination
-	3,  // 41: signer.v1.SignerService.Join:input_type -> signer.v1.JoinRequest
-	1,  // 42: signer.v1.SignerService.Status:input_type -> signer.v1.StatusRequest
-	5,  // 43: signer.v1.SignerService.GetImportKey:input_type -> signer.v1.GetImportKeyRequest
-	7,  // 44: signer.v1.SignerService.CreateKey:input_type -> signer.v1.CreateKeyRequest
-	15, // 45: signer.v1.SignerService.GetAccountPublicKeys:input_type -> signer.v1.GetAccountPublicKeysRequest
-	27, // 46: signer.v1.SignerService.RegisterProcessingWallet:input_type -> signer.v1.RegisterProcessingWalletRequest
-	12, // 47: signer.v1.SignerService.MigrateOwner:input_type -> signer.v1.MigrateOwnerRequest
-	29, // 48: signer.v1.SignerService.ListProcessingWallets:input_type -> signer.v1.ListProcessingWalletsRequest
-	17, // 49: signer.v1.SignerService.DeriveAddresses:input_type -> signer.v1.DeriveAddressesRequest
-	31, // 50: signer.v1.SignerService.EnrollTOTP:input_type -> signer.v1.EnrollTOTPRequest
-	33, // 51: signer.v1.SignerService.ConfirmTOTP:input_type -> signer.v1.ConfirmTOTPRequest
-	35, // 52: signer.v1.SignerService.GetTOTPStatus:input_type -> signer.v1.GetTOTPStatusRequest
-	37, // 53: signer.v1.SignerService.VerifyTOTP:input_type -> signer.v1.VerifyTOTPRequest
-	39, // 54: signer.v1.SignerService.AttestColdWallets:input_type -> signer.v1.AttestColdWalletsRequest
-	41, // 55: signer.v1.SignerService.ApproveWithdrawal:input_type -> signer.v1.ApproveWithdrawalRequest
-	20, // 56: signer.v1.SignerService.SignBitcoinLike:input_type -> signer.v1.SignBitcoinLikeRequest
-	25, // 57: signer.v1.SignerService.SignEVM:input_type -> signer.v1.SignEVMRequest
-	47, // 58: signer.v1.SignerService.SignTron:input_type -> signer.v1.SignTronRequest
-	49, // 59: signer.v1.SignerService.SignTON:input_type -> signer.v1.SignTONRequest
-	43, // 60: signer.v1.SignerService.SignRescueEVM:input_type -> signer.v1.SignRescueEVMRequest
-	4,  // 61: signer.v1.SignerService.Join:output_type -> signer.v1.JoinResponse
-	2,  // 62: signer.v1.SignerService.Status:output_type -> signer.v1.StatusResponse
-	6,  // 63: signer.v1.SignerService.GetImportKey:output_type -> signer.v1.GetImportKeyResponse
-	11, // 64: signer.v1.SignerService.CreateKey:output_type -> signer.v1.CreateKeyResponse
-	16, // 65: signer.v1.SignerService.GetAccountPublicKeys:output_type -> signer.v1.GetAccountPublicKeysResponse
-	28, // 66: signer.v1.SignerService.RegisterProcessingWallet:output_type -> signer.v1.RegisterProcessingWalletResponse
-	14, // 67: signer.v1.SignerService.MigrateOwner:output_type -> signer.v1.MigrateOwnerResponse
-	30, // 68: signer.v1.SignerService.ListProcessingWallets:output_type -> signer.v1.ListProcessingWalletsResponse
-	18, // 69: signer.v1.SignerService.DeriveAddresses:output_type -> signer.v1.DeriveAddressesResponse
-	32, // 70: signer.v1.SignerService.EnrollTOTP:output_type -> signer.v1.EnrollTOTPResponse
-	34, // 71: signer.v1.SignerService.ConfirmTOTP:output_type -> signer.v1.ConfirmTOTPResponse
-	36, // 72: signer.v1.SignerService.GetTOTPStatus:output_type -> signer.v1.GetTOTPStatusResponse
-	38, // 73: signer.v1.SignerService.VerifyTOTP:output_type -> signer.v1.VerifyTOTPResponse
-	40, // 74: signer.v1.SignerService.AttestColdWallets:output_type -> signer.v1.AttestColdWalletsResponse
-	42, // 75: signer.v1.SignerService.ApproveWithdrawal:output_type -> signer.v1.ApproveWithdrawalResponse
-	24, // 76: signer.v1.SignerService.SignBitcoinLike:output_type -> signer.v1.SignBitcoinLikeResponse
-	26, // 77: signer.v1.SignerService.SignEVM:output_type -> signer.v1.SignEVMResponse
-	48, // 78: signer.v1.SignerService.SignTron:output_type -> signer.v1.SignTronResponse
-	50, // 79: signer.v1.SignerService.SignTON:output_type -> signer.v1.SignTONResponse
-	46, // 80: signer.v1.SignerService.SignRescueEVM:output_type -> signer.v1.SignRescueEVMResponse
-	61, // [61:81] is the sub-list for method output_type
-	41, // [41:61] is the sub-list for method input_type
-	41, // [41:41] is the sub-list for extension type_name
-	41, // [41:41] is the sub-list for extension extendee
-	0,  // [0:41] is the sub-list for field type_name
+	55, // 28: signer.v1.GetTOTPStatusResponse.locked_until:type_name -> google.protobuf.Timestamp
+	65, // 29: signer.v1.AttestColdWalletsRequest.chain:type_name -> signer.v1.Chain
+	62, // 30: signer.v1.AttestColdWalletsResponse.cold_list:type_name -> signer.v1.ColdWalletList
+	42, // 31: signer.v1.AttestColdWalletsBatchRequest.lists:type_name -> signer.v1.ColdWallets
+	65, // 32: signer.v1.ColdWallets.chain:type_name -> signer.v1.Chain
+	62, // 33: signer.v1.ColdWallets.current:type_name -> signer.v1.ColdWalletList
+	62, // 34: signer.v1.AttestColdWalletsBatchResponse.cold_lists:type_name -> signer.v1.ColdWalletList
+	65, // 35: signer.v1.ApproveWithdrawalRequest.chain:type_name -> signer.v1.Chain
+	63, // 36: signer.v1.ApproveWithdrawalRequest.from:type_name -> signer.v1.Derivation
+	55, // 37: signer.v1.ApproveWithdrawalResponse.expires_at:type_name -> google.protobuf.Timestamp
+	64, // 38: signer.v1.SignRescueEVMRequest.ctx:type_name -> signer.v1.SignContext
+	47, // 39: signer.v1.SignRescueEVMRequest.eip1559:type_name -> signer.v1.Eip1559Fee
+	48, // 40: signer.v1.SignRescueEVMRequest.legacy:type_name -> signer.v1.LegacyFee
+	64, // 41: signer.v1.SignTronRequest.ctx:type_name -> signer.v1.SignContext
+	66, // 42: signer.v1.SignTronRequest.owned_destination:type_name -> signer.v1.OwnedDestination
+	64, // 43: signer.v1.SignTONRequest.ctx:type_name -> signer.v1.SignContext
+	66, // 44: signer.v1.SignTONRequest.owned_destination:type_name -> signer.v1.OwnedDestination
+	3,  // 45: signer.v1.SignerService.Join:input_type -> signer.v1.JoinRequest
+	1,  // 46: signer.v1.SignerService.Status:input_type -> signer.v1.StatusRequest
+	5,  // 47: signer.v1.SignerService.GetImportKey:input_type -> signer.v1.GetImportKeyRequest
+	7,  // 48: signer.v1.SignerService.CreateKey:input_type -> signer.v1.CreateKeyRequest
+	15, // 49: signer.v1.SignerService.GetAccountPublicKeys:input_type -> signer.v1.GetAccountPublicKeysRequest
+	27, // 50: signer.v1.SignerService.RegisterProcessingWallet:input_type -> signer.v1.RegisterProcessingWalletRequest
+	12, // 51: signer.v1.SignerService.MigrateOwner:input_type -> signer.v1.MigrateOwnerRequest
+	29, // 52: signer.v1.SignerService.ListProcessingWallets:input_type -> signer.v1.ListProcessingWalletsRequest
+	17, // 53: signer.v1.SignerService.DeriveAddresses:input_type -> signer.v1.DeriveAddressesRequest
+	31, // 54: signer.v1.SignerService.EnrollTOTP:input_type -> signer.v1.EnrollTOTPRequest
+	33, // 55: signer.v1.SignerService.ConfirmTOTP:input_type -> signer.v1.ConfirmTOTPRequest
+	35, // 56: signer.v1.SignerService.GetTOTPStatus:input_type -> signer.v1.GetTOTPStatusRequest
+	37, // 57: signer.v1.SignerService.VerifyTOTP:input_type -> signer.v1.VerifyTOTPRequest
+	39, // 58: signer.v1.SignerService.AttestColdWallets:input_type -> signer.v1.AttestColdWalletsRequest
+	41, // 59: signer.v1.SignerService.AttestColdWalletsBatch:input_type -> signer.v1.AttestColdWalletsBatchRequest
+	44, // 60: signer.v1.SignerService.ApproveWithdrawal:input_type -> signer.v1.ApproveWithdrawalRequest
+	20, // 61: signer.v1.SignerService.SignBitcoinLike:input_type -> signer.v1.SignBitcoinLikeRequest
+	25, // 62: signer.v1.SignerService.SignEVM:input_type -> signer.v1.SignEVMRequest
+	50, // 63: signer.v1.SignerService.SignTron:input_type -> signer.v1.SignTronRequest
+	52, // 64: signer.v1.SignerService.SignTON:input_type -> signer.v1.SignTONRequest
+	46, // 65: signer.v1.SignerService.SignRescueEVM:input_type -> signer.v1.SignRescueEVMRequest
+	4,  // 66: signer.v1.SignerService.Join:output_type -> signer.v1.JoinResponse
+	2,  // 67: signer.v1.SignerService.Status:output_type -> signer.v1.StatusResponse
+	6,  // 68: signer.v1.SignerService.GetImportKey:output_type -> signer.v1.GetImportKeyResponse
+	11, // 69: signer.v1.SignerService.CreateKey:output_type -> signer.v1.CreateKeyResponse
+	16, // 70: signer.v1.SignerService.GetAccountPublicKeys:output_type -> signer.v1.GetAccountPublicKeysResponse
+	28, // 71: signer.v1.SignerService.RegisterProcessingWallet:output_type -> signer.v1.RegisterProcessingWalletResponse
+	14, // 72: signer.v1.SignerService.MigrateOwner:output_type -> signer.v1.MigrateOwnerResponse
+	30, // 73: signer.v1.SignerService.ListProcessingWallets:output_type -> signer.v1.ListProcessingWalletsResponse
+	18, // 74: signer.v1.SignerService.DeriveAddresses:output_type -> signer.v1.DeriveAddressesResponse
+	32, // 75: signer.v1.SignerService.EnrollTOTP:output_type -> signer.v1.EnrollTOTPResponse
+	34, // 76: signer.v1.SignerService.ConfirmTOTP:output_type -> signer.v1.ConfirmTOTPResponse
+	36, // 77: signer.v1.SignerService.GetTOTPStatus:output_type -> signer.v1.GetTOTPStatusResponse
+	38, // 78: signer.v1.SignerService.VerifyTOTP:output_type -> signer.v1.VerifyTOTPResponse
+	40, // 79: signer.v1.SignerService.AttestColdWallets:output_type -> signer.v1.AttestColdWalletsResponse
+	43, // 80: signer.v1.SignerService.AttestColdWalletsBatch:output_type -> signer.v1.AttestColdWalletsBatchResponse
+	45, // 81: signer.v1.SignerService.ApproveWithdrawal:output_type -> signer.v1.ApproveWithdrawalResponse
+	24, // 82: signer.v1.SignerService.SignBitcoinLike:output_type -> signer.v1.SignBitcoinLikeResponse
+	26, // 83: signer.v1.SignerService.SignEVM:output_type -> signer.v1.SignEVMResponse
+	51, // 84: signer.v1.SignerService.SignTron:output_type -> signer.v1.SignTronResponse
+	53, // 85: signer.v1.SignerService.SignTON:output_type -> signer.v1.SignTONResponse
+	49, // 86: signer.v1.SignerService.SignRescueEVM:output_type -> signer.v1.SignRescueEVMResponse
+	66, // [66:87] is the sub-list for method output_type
+	45, // [45:66] is the sub-list for method input_type
+	45, // [45:45] is the sub-list for extension type_name
+	45, // [45:45] is the sub-list for extension extendee
+	0,  // [0:45] is the sub-list for field type_name
 }
 
 func init() { file_signer_v1_signer_proto_init() }
@@ -3711,7 +3904,7 @@ func file_signer_v1_signer_proto_init() {
 		(*TxOutput_Address)(nil),
 		(*TxOutput_Owned)(nil),
 	}
-	file_signer_v1_signer_proto_msgTypes[42].OneofWrappers = []any{
+	file_signer_v1_signer_proto_msgTypes[45].OneofWrappers = []any{
 		(*SignRescueEVMRequest_Eip1559)(nil),
 		(*SignRescueEVMRequest_Legacy)(nil),
 	}
@@ -3721,7 +3914,7 @@ func file_signer_v1_signer_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_signer_v1_signer_proto_rawDesc), len(file_signer_v1_signer_proto_rawDesc)),
 			NumEnums:      1,
-			NumMessages:   50,
+			NumMessages:   53,
 			NumExtensions: 0,
 			NumServices:   1,
 		},
