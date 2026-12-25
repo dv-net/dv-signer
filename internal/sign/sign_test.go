@@ -78,6 +78,11 @@ func (e *env) enrollTOTP() {
 // sequence 0 (no binding for BSC).
 func newEnv(t *testing.T) *env {
 	t.Helper()
+	return newEnvWith(t, []string{"evm", "tron", "btc"})
+}
+
+func newEnvWith(t *testing.T, networks []string, bindings ...*signerv1.ProcessingWalletBinding) *env {
+	t.Helper()
 	db, err := storage.Open(filepath.Join(t.TempDir(), "db"), 8, logger.ForTests(t))
 	if err != nil {
 		t.Fatal(err)
@@ -93,7 +98,7 @@ func newEnv(t *testing.T) *env {
 	if _, err := v.Init([]byte("correct horse battery staple")); err != nil {
 		t.Fatal(err)
 	}
-	ks := keys.New(db, v, logger.ForTests(t), keys.Options{Networks: keys.Networks{Enabled: []string{"evm", "tron", "btc"}, EVMChainIDs: []uint64{1, 56}}})
+	ks := keys.New(db, v, logger.ForTests(t), keys.Options{Networks: keys.Networks{Enabled: networks, EVMChainIDs: []uint64{1, 56}}})
 
 	ik, err := ks.GetImportKey(context.Background())
 	if err != nil {
@@ -108,11 +113,11 @@ func newEnv(t *testing.T) *env {
 	resp, err := ks.CreateKey(context.Background(), &signerv1.CreateKeyRequest{
 		IdempotencyKey: "i", OwnerRef: "store",
 		Source: &signerv1.CreateKeyRequest_ImportKey{ImportKey: &signerv1.ImportKey{ImportKeyId: ik.ImportKeyId, EncapsulatedKey: enc, SealedBlob: ct}},
-		ProcessingWallets: []*signerv1.ProcessingWalletBinding{
+		ProcessingWallets: append([]*signerv1.ProcessingWalletBinding{
 			{Chain: signerv1.Chain_CHAIN_EVM, EvmChainId: 1, Sequence: 0},
 			{Chain: signerv1.Chain_CHAIN_TRON, Sequence: 0},
 			{Chain: signerv1.Chain_CHAIN_BITCOIN, Sequence: 0},
-		},
+		}, bindings...),
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -125,7 +130,8 @@ func newEnv(t *testing.T) *env {
 	e.sign = New(ks, e.policy, logger.ForTests(t), Options{
 		EVMChainIDs: []uint64{1, 56}, EVMMaxFee: map[uint64]*big.Int{1: big.NewInt(1e16)},
 		TronMaxFeeLimit: 100_000_000, TronActivator: tronActivator, ProcessingPayout: true, Now: e.clock,
-		BTCLikeMaxFee: map[signerv1.Chain]uint64{signerv1.Chain_CHAIN_BITCOIN: 50_000},
+		TONMaxAttached: big.NewInt(100_000_000),
+		BTCLikeMaxFee:  map[signerv1.Chain]uint64{signerv1.Chain_CHAIN_BITCOIN: 50_000},
 	})
 	return e
 }

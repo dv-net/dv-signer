@@ -23,6 +23,7 @@ import (
 	"github.com/dv-net/dv-signer/internal/policy"
 	"github.com/dv-net/dv-signer/internal/sign/btclike"
 	"github.com/dv-net/dv-signer/internal/sign/evm"
+	"github.com/dv-net/dv-signer/internal/sign/ton"
 	"github.com/dv-net/dv-signer/internal/sign/tron"
 )
 
@@ -45,6 +46,8 @@ type Options struct {
 	// TronActivator: the activator contract (21 bytes) whose activate(address) may be
 	// signed; nil: activation calls are refused.
 	TronActivator []byte
+	// TONMaxAttached: max nanograms attached to a jetton transfer for fees; nil: no cap.
+	TONMaxAttached *big.Int
 	// ProcessingPayout allows transfers from the processing wallet to any address
 	// and Tron activation of any account from it without TOTP.
 	ProcessingPayout bool
@@ -385,6 +388,189 @@ func (s *Service) tronDecision(ctx context.Context, seed []byte, path derive.Pat
 		Token:       token,
 		Amount:      tx.Amount,
 		Binding:     hex.EncodeToString(tx.TxID[:]),
+	}); err != nil {
+		return "", err
+	}
+	return allowApproved, nil
+}
+
+// SignTON signs a message of the key's TON wallet at req.sequence.
+func (s *Service) SignTON(ctx context.Context, req *signerv1.SignTONRequest) (*signerv1.SignTONResponse, error) {
+	sc := req.GetCtx()
+	if sc.GetKeyId() == "" {
+		return nil, fmt.Errorf("%w: ctx.key_id is required", ErrInvalidArgument)
+	}
+	if req.Sequence >= 1<<31 {
+		return nil, fmt.Errorf("%w: sequence must be below 2^31", ErrInvalidArgument)
+	}
+	if !s.keys.Enabled(signerv1.Chain_CHAIN_TON) {
+		return nil, deny("ton.chain_not_allowed", "ton is not in networks.enabled")
+	}
+	if sc.Purpose == signerv1.SignPurpose_SIGN_PURPOSE_RESCUE {
+		return nil, deny("rescue.not_supported_yet", "rescue is not implemented for TON")
+	}
+	if d := req.OwnedDestination.GetDerivation(); req.OwnedDestination != nil {
+		if d.GetChain() != signerv1.Chain_CHAIN_TON || d.GetAddressType() != signerv1.AddressType_ADDRESS_TYPE_UNSPECIFIED || d.GetSequence() >= 1<<31 {
+			return nil, fmt.Errorf("%w: owned_destination must be a TON derivation", ErrInvalidArgument)
+		}
+	}
+
+	net := s.keys.Network()
+	tx, err := ton.Parse(req.UnsignedBodyBoc, derive.TONWalletID(net), s.opts.Now())
+	if err != nil {
+		var re *ton.RefusedError
+		if errors.As(err, &re) {
+			return nil, deny(re.Rule, "%s", re.Detail)
+		}
+		return nil, fmt.Errorf("%w: %v", ErrInvalidArgument, err)
+	}
+	dest := derive.FormatTON(tx.Destination, net)
+	seqno := strconv.FormatUint(uint64(tx.Seqno), 10)
+	audit.Set(ctx, "kind", tx.Kind.String(), "to", dest, "amount", tx.Amount.String(), "seqno", seqno)
+	if tx.Kind == ton.KindJetton {
+		audit.Set(ctx, "jetton_wallet", derive.FormatTON(tx.JettonWallet, net), "attached", tx.Attached.String())
+		if limit := s.opts.TONMaxAttached; limit != nil && tx.Attached.Cmp(limit) > 0 {
+			return nil, deny("fee.cap_exceeded", "%s nanograms attached to a jetton transfer exceed the cap %s", tx.Attached, limit)
+		}
+	}
+
+	path := derive.Path{Chain: derive.ChainTON, AddressType: derive.AddressTypeNone, Network: net}
+	var token string
+	var resp *signerv1.SignTONResponse
+	err = s.keys.WithSeed(sc.KeyId, func(seed []byte) error {
+		sender, err := derive.DeriveKey(seed, path, req.Sequence)
+		if err != nil {
+			return err
+		}
+		defer sender.Zero()
+		wallet, err := derive.ParseTON(sender.Address, net)
+		if err != nil {
+			return err
+		}
+		token = tonToken(tx, wallet, net)
+
+		dec, err := s.tonDecision(ctx, seed, path, req, tx, sender.Address, dest, token)
+		if err != nil {
+			return err
+		}
+
+		signed, hash, err := ton.Sign(tx, sender.Private, wallet)
+		if err != nil {
+			return err
+		}
+		audit.Set(ctx, "decision", string(dec), "from", sender.Address, "token", token, "txid", hash)
+		s.log.Infow("ton signed", ctxFields(sc, "decision", string(dec), "kind", tx.Kind.String(), "from", sender.Address,
+			"to", dest, "token", token, "amount", tx.Amount.String(), "seqno", tx.Seqno, "message_hash", hash)...)
+		resp = &signerv1.SignTONResponse{SignedMessageBoc: signed, MessageHash: hash}
+		return nil
+	})
+	if err != nil {
+		var pe *PolicyError
+		if errors.As(err, &pe) {
+			s.log.Warnw("ton refused", ctxFields(sc, "rule", pe.Rule, "kind", tx.Kind.String(), "to", dest, "token", token)...)
+		}
+		return nil, err
+	}
+	return resp, nil
+}
+
+// tonToken is the jetton master the transfer moves, empty for GRAM. A jetton wallet the
+// signer can not attribute gives a value no approval has: approvals keep addresses.
+func tonToken(tx *ton.Tx, owner derive.TONAccount, net derive.Network) string {
+	if tx.Kind != ton.KindJetton {
+		return ""
+	}
+	if master, ok := ton.Master(owner, tx.JettonWallet, net); ok {
+		return derive.FormatTON(master, net)
+	}
+	return "unknown jetton wallet " + derive.FormatTON(tx.JettonWallet, net)
+}
+
+func (s *Service) tonDecision(ctx context.Context, seed []byte, path derive.Path, req *signerv1.SignTONRequest, tx *ton.Tx, from, dest, token string) (decision, error) {
+	seq, bound, err := s.keys.ProcessingSequence(req.Ctx.KeyId, signerv1.Chain_CHAIN_TON, 0)
+	if err != nil {
+		return "", err
+	}
+	fromProcessing := bound && seq == req.Sequence
+
+	addressAt := func(sequence uint32) (string, error) {
+		k, err := derive.DeriveKey(seed, path, sequence)
+		if err != nil {
+			return "", err
+		}
+		k.Zero()
+		return k.Address, nil
+	}
+
+	// what is left of the attached GRAM returns to the sender or to the processing
+	// wallet that has paid for it
+	if tx.Kind == ton.KindJetton {
+		if back := derive.FormatTON(tx.ResponseTo, path.Network); back != from {
+			var processing string
+			if bound {
+				if processing, err = addressAt(seq); err != nil {
+					return "", err
+				}
+			}
+			if back != processing {
+				return "", deny("ton.response_destination", "the rest of the fees would go to %s, which is neither the sender nor the processing wallet", back)
+			}
+		}
+	}
+
+	if req.OwnedDestination != nil {
+		owned, err := addressAt(req.OwnedDestination.Derivation.Sequence)
+		if err != nil {
+			return "", err
+		}
+		if owned != dest {
+			return "", deny("owned_destination.mismatch", "destination %s is not the owner's address at sequence %d", dest, req.OwnedDestination.Derivation.Sequence)
+		}
+		toProcessing := bound && req.OwnedDestination.Derivation.Sequence == seq
+		switch {
+		case toProcessing && fromProcessing:
+			return allowOwned, nil
+		case toProcessing:
+		case fromProcessing:
+			if tx.Kind != ton.KindNative {
+				return "", deny("owned_destination.token_to_hot", "processing -> hot address moves only GRAM (fees)")
+			}
+			return allowGasTopUp, nil
+		default:
+			return "", denyHotToHot()
+		}
+	}
+
+	if fromProcessing && s.opts.ProcessingPayout {
+		return allowPayout, nil
+	}
+
+	if cl := req.Ctx.ColdList; cl != nil {
+		if err := s.policy.CheckColdList(ctx, req.Ctx.KeyId, signerv1.Chain_CHAIN_TON, cl, dest); err != nil {
+			return "", err
+		}
+		return allowCold, nil
+	}
+
+	// The wallet executes one message per seqno, so a message signed again with the same
+	// seqno (the first one has expired) replaces it and can not pay twice.
+	seqno := strconv.FormatUint(uint64(tx.Seqno), 10)
+
+	if req.Ctx.Purpose == signerv1.SignPurpose_SIGN_PURPOSE_REFUND {
+		binding := strings.Join([]string{"ton", strconv.FormatUint(uint64(req.Sequence), 10), seqno, dest, token, tx.Amount.String()}, ":")
+		if err := s.policy.UseRefundSlot(ctx, req.Ctx.KeyId, req.Ctx.RequestId, binding); err != nil {
+			return "", err
+		}
+		return allowRefundLimited, nil
+	}
+
+	if err := s.policy.UseApproval(ctx, req.Ctx.KeyId, req.Ctx.RequestId, policy.Withdrawal{
+		Chain:       signerv1.Chain_CHAIN_TON,
+		FromSeq:     req.Sequence,
+		Destination: dest,
+		Token:       token,
+		Amount:      tx.Amount,
+		Binding:     seqno,
 	}); err != nil {
 		return "", err
 	}

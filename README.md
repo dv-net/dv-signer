@@ -18,7 +18,7 @@
 >
 > 🧾 **Verifies before signing** — every transaction is decoded and checked against the signer's own policy
 >
-> 🌐 **Multi-chain** — EVM, Tron, Bitcoin, Litecoin, Bitcoin Cash, Dogecoin
+> 🌐 **Multi-chain** — EVM, Tron, TON, Bitcoin, Litecoin, Bitcoin Cash, Dogecoin
 >
 > 🧱 **Small and auditable** — one static binary, embedded Pebble storage, no external database
 
@@ -27,11 +27,11 @@
 ## ✨ Highlights
 
 **🎯 Signing capabilities**
-- ✅ BIP-39 / BIP-32 key derivation for EVM, Tron and Bitcoin-family chains
+- ✅ BIP-39 / BIP-32 key derivation for EVM, Tron, TON and Bitcoin-family chains
 - ✅ The signer parses the transaction and computes the sighash itself; ready-made hashes are never signed
 - ✅ TOTP second factor checked by the signer, with lockout after failed codes
 - ✅ Owner cold wallet lists attested by the signer identity key
-- ✅ Per-network fee caps for EVM, Tron and Bitcoin-family transactions
+- ✅ Per-network fee caps for EVM, Tron, TON and Bitcoin-family transactions
 - ✅ Migration of existing owners from dv-processing
 
 **🔧 Technical features**
@@ -55,7 +55,7 @@ internal/
   handler/            ConnectRPC handlers
   keys/               Key creation, import, derivation of public data
   policy/             TOTP, cold wallet lists, withdrawal approvals
-  sign/               Transaction decoding and signing (evm, tron, btclike)
+  sign/               Transaction decoding and signing (evm, tron, ton, btclike)
   migrate/            Owner import from dv-processing
   vault/              Master password, data key, encryption of secrets
   derive/             BIP-39 / BIP-32 derivation and addresses

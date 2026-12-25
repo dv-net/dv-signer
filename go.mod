@@ -16,6 +16,7 @@ require (
 	github.com/go-playground/validator/v10 v10.25.0
 	github.com/holiman/uint256 v1.3.2
 	github.com/urfave/cli/v3 v3.14.0
+	github.com/xssnick/tonutils-go v1.19.1
 	go.uber.org/zap v1.27.0
 	golang.org/x/crypto v0.60.0
 	golang.org/x/sys v0.50.0
@@ -65,6 +66,7 @@ require (
 	github.com/minio/minlz v1.0.1-0.20250507153514-87eb42fe8882 // indirect
 	github.com/mitchellh/mapstructure v1.5.0 // indirect
 	github.com/munnerz/goautoneg v0.0.0-20191010083416-a7dc8b61c822 // indirect
+	github.com/pierrec/lz4/v4 v4.1.28 // indirect
 	github.com/pkg/errors v0.9.1 // indirect
 	github.com/prometheus/client_golang v1.21.1 // indirect
 	github.com/prometheus/client_model v0.6.1 // indirect

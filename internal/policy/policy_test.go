@@ -389,6 +389,14 @@ func TestNormalizeAddress(t *testing.T) {
 	if got, err := NormalizeAddress(signerv1.Chain_CHAIN_TRON, derive.Mainnet, "TUEZSdKsoDHQMeZwihtdoBiN46zxhGWYdH"); err != nil || got != "TUEZSdKsoDHQMeZwihtdoBiN46zxhGWYdH" {
 		t.Errorf("tron: %q %v", got, err)
 	}
+	for _, in := range []string{
+		"UQBHyu-oZVDHRYQ1-rKlGqpHy5yAqanPBirEQNMNOmfHLtaT", "EQBHyu-oZVDHRYQ1-rKlGqpHy5yAqanPBirEQNMNOmfHLotW",
+		"EQBHyu+oZVDHRYQ1+rKlGqpHy5yAqanPBirEQNMNOmfHLotW", "0:47CAEFA86550c7458435fab2a51aaa47cb9c80a9a9cf062ac440d30d3a67c72e",
+	} {
+		if got, err := NormalizeAddress(signerv1.Chain_CHAIN_TON, derive.Mainnet, in); err != nil || got != "UQBHyu-oZVDHRYQ1-rKlGqpHy5yAqanPBirEQNMNOmfHLtaT" {
+			t.Errorf("ton %q: %q %v", in, got, err)
+		}
+	}
 	for _, c := range []struct {
 		chain signerv1.Chain
 		in    string
@@ -397,7 +405,10 @@ func TestNormalizeAddress(t *testing.T) {
 		{signerv1.Chain_CHAIN_EVM, "0x123"},
 		{signerv1.Chain_CHAIN_TRON, "TUEZSdKsoDHQMeZwihtdoBiN46zxhGWYdX"},
 		{signerv1.Chain_CHAIN_BITCOIN, "ltc1qjmxnz78nmc8nq77wuxh25n2es7rzm5c2rkk4wh"},
-		{signerv1.Chain_CHAIN_TON, "UQBHyu-oZVDHRYQ1-rKlGqpHy5yAqanPBirEQNMNOmfHLtaT"},
+		{signerv1.Chain_CHAIN_TON, "UQBHyu-oZVDHRYQ1-rKlGqpHy5yAqanPBirEQNMNOmfHLtaU"},                   // checksum
+		{signerv1.Chain_CHAIN_TON, "0:47caefa86550c7458435fab2a51aaa47cb9c80a9a9cf062ac440d30d3a67c7"},   // short
+		{signerv1.Chain_CHAIN_TON, "1:47caefa86550c7458435fab2a51aaa47cb9c80a9a9cf062ac440d30d3a67c72e"}, // workchain
+		{signerv1.Chain_CHAIN_TON, "0QBHyu-oZVDHRYQ1-rKlGqpHy5yAqanPBirEQNMNOmfHLm0Z"},                   // testnet
 	} {
 		if _, err := NormalizeAddress(c.chain, derive.Mainnet, c.in); !errors.Is(err, ErrInvalidArgument) {
 			t.Errorf("%s %q: %v", c.chain, c.in, err)

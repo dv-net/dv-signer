@@ -12,6 +12,9 @@ import (
 	"encoding/base64"
 	"encoding/binary"
 	"encoding/hex"
+	"fmt"
+	"strconv"
+	"strings"
 )
 
 const (
@@ -19,6 +22,7 @@ const (
 	tonTestnetGlobalID int32 = -3
 	tonBasechain       int8  = 0
 
+	tonTagBounceable    byte = 0x11
 	tonTagNonBounceable byte = 0x51
 	tonTagTestOnly      byte = 0x80
 )
@@ -73,24 +77,86 @@ func tonAddress(pub []byte, n Network) string {
 	if n == Testnet {
 		globalID = tonTestnetGlobalID
 	}
-	hash := tonV5R1StateInitHash(pub, tonBasechain, globalID, 0)
+	return FormatTON(TONAccount{Workchain: tonBasechain, Hash: tonV5R1StateInitHash(pub, tonBasechain, globalID, 0)}, n)
+}
 
+// TONWalletID is the wallet_id of the v5r1 wallets the signer derives:
+// network_global_id XOR client context (is_client = 1, basechain, v5r1, subwallet 0).
+func TONWalletID(n Network) uint32 {
+	globalID := tonMainnetGlobalID
+	if n == Testnet {
+		globalID = tonTestnetGlobalID
+	}
+	return tonWalletID(tonBasechain, globalID, 0)
+}
+
+// TONAccount is a TON address without the bounceable and network flags.
+type TONAccount struct {
+	Workchain int8
+	Hash      [32]byte
+}
+
+// FormatTON returns the canonical form of an address: user-friendly, non-bounceable
+// (UQ..., on testnet 0Q...), the form of the wallet addresses.
+func FormatTON(a TONAccount, n Network) string {
 	tag := tonTagNonBounceable
 	if n == Testnet {
 		tag |= tonTagTestOnly
 	}
 	b := make([]byte, 0, 36)
-	b = append(b, tag, byte(tonBasechain))
-	b = append(b, hash[:]...)
+	b = append(b, tag, byte(a.Workchain))
+	b = append(b, a.Hash[:]...)
 	b = binary.BigEndian.AppendUint16(b, crc16XModem(b))
 	return base64.URLEncoding.EncodeToString(b)
 }
 
-func tonV5R1StateInitHash(pub []byte, workchain int8, networkGlobalID int32, subwallet uint16) [32]byte {
-	// wallet_id = network_global_id XOR client context:
-	// 1 bit "is client" = 1, int8 workchain, uint8 version (v5r1 = 0), uint15 subwallet.
+// ParseTON accepts the raw (0:<hex>) and the user-friendly forms (both base64 alphabets).
+// A user-friendly address flagged test-only is refused on mainnet.
+func ParseTON(s string, n Network) (TONAccount, error) {
+	var a TONAccount
+	if wc, h, ok := strings.Cut(s, ":"); ok {
+		w, err := strconv.ParseInt(wc, 10, 8)
+		if err != nil || len(h) != 64 {
+			return a, fmt.Errorf("%q is not a raw TON address", s)
+		}
+		b, err := hex.DecodeString(h)
+		if err != nil {
+			return a, fmt.Errorf("%q is not a raw TON address", s)
+		}
+		a.Workchain = int8(w)
+		copy(a.Hash[:], b)
+	} else {
+		b, err := base64.URLEncoding.Strict().DecodeString(strings.NewReplacer("+", "-", "/", "_").Replace(s))
+		if err != nil || len(b) != 36 {
+			return a, fmt.Errorf("%q is not a TON address", s)
+		}
+		if binary.BigEndian.Uint16(b[34:]) != crc16XModem(b[:34]) {
+			return a, fmt.Errorf("%q: wrong checksum", s)
+		}
+		if tag := b[0] &^ tonTagTestOnly; tag != tonTagNonBounceable && tag != tonTagBounceable {
+			return a, fmt.Errorf("%q: unknown address tag", s)
+		}
+		if b[0]&tonTagTestOnly != 0 && n != Testnet {
+			return a, fmt.Errorf("%q is a testnet address", s)
+		}
+		a.Workchain = int8(b[1])
+		copy(a.Hash[:], b[2:34])
+	}
+	if a.Workchain != 0 && a.Workchain != -1 {
+		return a, fmt.Errorf("%q: unknown workchain %d", s, a.Workchain)
+	}
+	return a, nil
+}
+
+// tonWalletID is network_global_id XOR client context:
+// 1 bit "is client" = 1, int8 workchain, uint8 version (v5r1 = 0), uint15 subwallet.
+func tonWalletID(workchain int8, networkGlobalID int32, subwallet uint16) uint32 {
 	context := uint32(1)<<31 | uint32(uint8(workchain))<<23 | uint32(subwallet&0x7fff) //nolint:gosec
-	walletID := uint32(networkGlobalID) ^ context                                      //nolint:gosec
+	return uint32(networkGlobalID) ^ context                                           //nolint:gosec
+}
+
+func tonV5R1StateInitHash(pub []byte, workchain int8, networkGlobalID int32, subwallet uint16) [32]byte {
+	walletID := tonWalletID(workchain, networkGlobalID, subwallet)
 
 	var data tonBits
 	data.putUint(1, 1)                 // is_signature_allowed

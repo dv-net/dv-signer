@@ -755,8 +755,9 @@ message SignTronResponse {
 message SignTONRequest {
   SignContext ctx = 1;
   uint32 sequence = 2;
-  // BoC of the unsigned wallet message body (wallet v4/v5: seqno, valid_until,
-  // internal messages). The signer parses it and checks destinations/amounts.
+  // BoC of the unsigned external message body of a wallet v5r1 with exactly one
+  // plain GRAM or jetton transfer. The signer parses it, rebuilds it and refuses
+  // anything it does not understand.
   bytes unsigned_body_boc = 3;
   OwnedDestination owned_destination = 4;
 }
@@ -765,5 +766,6 @@ message SignTONRequest {
 message SignTONResponse {
   // BoC of the signed external message, ready to send.
   bytes signed_message_boc = 1;
+  // Normalized hash (TEP-467, hex) of the message: explorers find the transaction by it.
   string message_hash = 2;
 }
