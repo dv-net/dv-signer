@@ -326,12 +326,12 @@ func TestRolesOverTCP(t *testing.T) {
 	f := start(t, nil)
 	ctx := context.Background()
 
-	// processing: Status and signing methods (not implemented yet), never admin.
+	// processing: Status and signing methods, never admin.
 	if _, err := f.signer(&f.processing).Status(ctx, connect.NewRequest(&signerv1.StatusRequest{})); err != nil {
 		t.Fatal(err)
 	}
 	_, err := f.signer(&f.processing).SignTON(ctx, connect.NewRequest(&signerv1.SignTONRequest{}))
-	wantCode(t, err, connect.CodeUnimplemented)
+	wantCode(t, err, connect.CodeInvalidArgument) // allowed, but the request is empty
 	_, err = f.signer(&f.processing).CreateKey(ctx, connect.NewRequest(&signerv1.CreateKeyRequest{}))
 	wantCode(t, err, connect.CodeInvalidArgument) // allowed, but the request is empty
 

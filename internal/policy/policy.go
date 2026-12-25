@@ -611,7 +611,7 @@ func (s *Service) approvalFromRequest(req *signerv1.ApproveWithdrawalRequest) (*
 	}
 	token := ""
 	if req.Token != "" {
-		if req.Chain != signerv1.Chain_CHAIN_EVM && req.Chain != signerv1.Chain_CHAIN_TRON {
+		if req.Chain != signerv1.Chain_CHAIN_EVM && req.Chain != signerv1.Chain_CHAIN_TRON && req.Chain != signerv1.Chain_CHAIN_TON {
 			return nil, fmt.Errorf("%w: %s has no tokens", ErrInvalidArgument, req.Chain)
 		}
 		if token, err = NormalizeAddress(req.Chain, s.keys.Network(), req.Token); err != nil {
@@ -642,7 +642,7 @@ type Withdrawal struct {
 	Token       string // canonical, empty for native
 	Amount      *big.Int
 	// Binding is what identifies the transaction across re-signing: the EVM
-	// nonce (a fee bump keeps it), the Tron txid. One approval, one binding.
+	// nonce (a fee bump keeps it), the Tron txid, the TON wallet seqno. One approval, one binding.
 	Binding string
 }
 

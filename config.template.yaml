@@ -49,3 +49,4 @@ policy:
   evm_max_fee: {}
   btclike_max_fee: {}
   tron_max_fee_limit: ""
+  ton_max_attached: "0.1"

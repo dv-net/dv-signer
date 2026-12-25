@@ -3327,8 +3327,9 @@ type SignTONRequest struct {
 	state    protoimpl.MessageState `protogen:"open.v1"`
 	Ctx      *SignContext           `protobuf:"bytes,1,opt,name=ctx,proto3" json:"ctx,omitempty"`
 	Sequence uint32                 `protobuf:"varint,2,opt,name=sequence,proto3" json:"sequence,omitempty"`
-	// BoC of the unsigned wallet message body (wallet v4/v5: seqno, valid_until,
-	// internal messages). The signer parses it and checks destinations/amounts.
+	// BoC of the unsigned external message body of a wallet v5r1 with exactly one
+	// plain GRAM or jetton transfer. The signer parses it, rebuilds it and refuses
+	// anything it does not understand.
 	UnsignedBodyBoc  []byte            `protobuf:"bytes,3,opt,name=unsigned_body_boc,json=unsignedBodyBoc,proto3" json:"unsigned_body_boc,omitempty"`
 	OwnedDestination *OwnedDestination `protobuf:"bytes,4,opt,name=owned_destination,json=ownedDestination,proto3" json:"owned_destination,omitempty"`
 	unknownFields    protoimpl.UnknownFields
@@ -3398,9 +3399,10 @@ type SignTONResponse struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// BoC of the signed external message, ready to send.
 	SignedMessageBoc []byte `protobuf:"bytes,1,opt,name=signed_message_boc,json=signedMessageBoc,proto3" json:"signed_message_boc,omitempty"`
-	MessageHash      string `protobuf:"bytes,2,opt,name=message_hash,json=messageHash,proto3" json:"message_hash,omitempty"`
-	unknownFields    protoimpl.UnknownFields
-	sizeCache        protoimpl.SizeCache
+	// Normalized hash (TEP-467, hex) of the message: explorers find the transaction by it.
+	MessageHash   string `protobuf:"bytes,2,opt,name=message_hash,json=messageHash,proto3" json:"message_hash,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *SignTONResponse) Reset() {

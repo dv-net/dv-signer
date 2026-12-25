@@ -133,6 +133,9 @@ type Policy struct {
 	BTCLikeMaxFee map[string]string `yaml:"btclike_max_fee" env:"BTCLIKE_MAX_FEE" validate:"dive,keys,oneof=btc ltc bch doge,endkeys,numeric" usage:"chain (btc ltc bch doge) -> max fee per tx in coins (e.g. btc: \"0.001\"); chains without a cap get a warning at start"`
 	// TronMaxFeeLimit caps raw_data.fee_limit (energy a contract call may burn).
 	TronMaxFeeLimit string `yaml:"tron_max_fee_limit" env:"TRON_MAX_FEE_LIMIT" validate:"omitempty,numeric" usage:"max fee_limit of a Tron tx in TRX; empty: no cap (warning at start)" example:"100"`
+	// TONMaxAttached caps the GRAM attached to a jetton transfer: it goes to a contract
+	// chosen by processing and only its unused part returns.
+	TONMaxAttached string `yaml:"ton_max_attached" env:"TON_MAX_ATTACHED" default:"0.1" validate:"required,numeric" usage:"max GRAM attached to a jetton transfer for fees" example:"0.1"`
 }
 
 // Validate cross-checks sections; called by mx/cfg for the root.
@@ -157,5 +160,5 @@ type ExternalPolicy struct {
 	ColdListDelay    time.Duration `yaml:"cold_list_delay" default:"0s" usage:"attested cold wallet list becomes active after this delay; 0 = immediately" example:"24h"`
 	ProcessingPayout bool          `yaml:"processing_payout" default:"false" usage:"sign transfers from the processing wallet to any address without TOTP" example:"false"`
 	ApprovalTTL      time.Duration `yaml:"approval_ttl" default:"24h" validate:"gt=0" usage:"how long a TOTP-approved withdrawal can be signed (incl. fee bumps)" example:"24h"`
-	RefundInterval   time.Duration `yaml:"refund_interval" default:"1h" validate:"gte=1m" usage:"EVM/Tron refunds without TOTP: at most one new refund per key per interval" example:"1h"`
+	RefundInterval   time.Duration `yaml:"refund_interval" default:"1h" validate:"gte=1m" usage:"EVM/Tron/TON refunds without TOTP: at most one new refund per key per interval" example:"1h"`
 }

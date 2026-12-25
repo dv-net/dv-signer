@@ -187,6 +187,14 @@ func (h *signerHandler) SignTron(ctx context.Context, req *connect.Request[signe
 	return connect.NewResponse(resp), nil
 }
 
+func (h *signerHandler) SignTON(ctx context.Context, req *connect.Request[signerv1.SignTONRequest]) (*connect.Response[signerv1.SignTONResponse], error) {
+	resp, err := h.sign.SignTON(ctx, req.Msg)
+	if err != nil {
+		return nil, signError(err)
+	}
+	return connect.NewResponse(resp), nil
+}
+
 func (h *signerHandler) SignBitcoinLike(ctx context.Context, req *connect.Request[signerv1.SignBitcoinLikeRequest]) (*connect.Response[signerv1.SignBitcoinLikeResponse], error) {
 	resp, err := h.sign.SignBitcoinLike(ctx, req.Msg)
 	if err != nil {

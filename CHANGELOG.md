@@ -7,6 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## Releases
 
 ### Unreleased
+- feat: `SignerService.SignTON` signs GRAM and jetton transfers of TON wallets v5r1; TON cold wallet lists and withdrawal approvals; `policy.ton_max_attached` caps the GRAM attached to a jetton transfer. A withdrawal with TOTP of a jetton is signed only for the jettons the signer knows (USDT): it computes their jetton wallets itself
 
 ### [0.0.1]
 - Initial release: key derivation, vault, storage, mTLS server, admin CLI.

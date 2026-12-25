@@ -109,6 +109,10 @@ func New(conf *config.Config, configFiles []string, log logger.Logger) (a *App, 
 	} else if slices.Contains(conf.Networks.Enabled, "tron") {
 		log.Warnw("no fee_limit cap for Tron: a compromised processing could burn funds as fees", "config", "policy.tron_max_fee_limit")
 	}
+	tonMaxAttached, err := parseDecimal(conf.Policy.TONMaxAttached, 9)
+	if err != nil {
+		return nil, fmt.Errorf("policy.ton_max_attached: %q is not a GRAM amount", conf.Policy.TONMaxAttached)
+	}
 	btcFee := map[signerv1.Chain]uint64{}
 	for name, chain := range map[string]signerv1.Chain{
 		"btc":  signerv1.Chain_CHAIN_BITCOIN,
@@ -143,6 +147,7 @@ func New(conf *config.Config, configFiles []string, log logger.Logger) (a *App, 
 		BTCLikeMaxFee:    btcFee,
 		TronMaxFeeLimit:  tronFeeCap,
 		TronActivator:    tronActivator,
+		TONMaxAttached:   tonMaxAttached,
 		ProcessingPayout: conf.Policy.External.ProcessingPayout,
 	})
 	if conf.Policy.External.ProcessingPayout {
