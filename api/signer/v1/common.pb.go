@@ -231,8 +231,10 @@ const (
 	// when policy.external.processing_payout is set, otherwise needs an ApproveWithdrawal.
 	SignPurpose_SIGN_PURPOSE_PAYOUT SignPurpose = 8
 	// Hot -> the sender of a deposit to it. BTC-like requires
-	// SignBitcoinLikeRequest.refund_source. EVM, Tron: rate limited, a busy slot
-	// is ResourceExhausted (retry later).
+	// SignBitcoinLikeRequest.refund_source. EVM, Tron, TON: only when
+	// policy.external.refund_without_totp is set and rate limited, a busy slot is
+	// ResourceExhausted (retry later); otherwise it needs an ApproveWithdrawal.
+	// Never from the processing wallet.
 	SignPurpose_SIGN_PURPOSE_REFUND SignPurpose = 9
 )
 

@@ -157,8 +157,9 @@ type TOTP struct {
 }
 
 type ExternalPolicy struct {
-	ColdListDelay    time.Duration `yaml:"cold_list_delay" default:"0s" usage:"attested cold wallet list becomes active after this delay; 0 = immediately" example:"24h"`
-	ProcessingPayout bool          `yaml:"processing_payout" default:"false" usage:"sign transfers from the processing wallet to any address without TOTP" example:"false"`
-	ApprovalTTL      time.Duration `yaml:"approval_ttl" default:"24h" validate:"gt=0" usage:"how long a TOTP-approved withdrawal can be signed (incl. fee bumps)" example:"24h"`
-	RefundInterval   time.Duration `yaml:"refund_interval" default:"1h" validate:"gte=1m" usage:"EVM/Tron/TON refunds without TOTP: at most one new refund per key per interval" example:"1h"`
+	ColdListDelay     time.Duration `yaml:"cold_list_delay" default:"0s" usage:"attested cold wallet list becomes active after this delay; 0 = immediately" example:"24h"`
+	ProcessingPayout  bool          `yaml:"processing_payout" default:"false" usage:"sign transfers from the processing wallet to any address without TOTP" example:"false"`
+	ApprovalTTL       time.Duration `yaml:"approval_ttl" default:"24h" validate:"gt=0" usage:"how long a TOTP-approved withdrawal can be signed (incl. fee bumps)" example:"24h"`
+	RefundWithoutTOTP bool          `yaml:"refund_without_totp" env:"REFUND_WITHOUT_TOTP" default:"false" usage:"sign EVM/Tron/TON refunds from hot wallets without TOTP: the recipient and the amount are not checked" example:"false"`
+	RefundInterval    time.Duration `yaml:"refund_interval" default:"1h" validate:"gte=1m" usage:"with refund_without_totp: at most one new EVM/Tron/TON refund per key per interval" example:"1h"`
 }

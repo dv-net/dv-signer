@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## Releases
 
 ### Unreleased
+- fix!: refunds are signed only from hot wallets (`refund.from_processing`)
+- feat!: `policy.external.refund_without_totp` (default `false`): EVM, Tron and TON refunds need TOTP (`refund.totp_required`). **Before updating**: finish or confirm with TOTP the refunds scheduled in dv-processing, otherwise they fail
 - feat: `SignerService.SignTON` signs GRAM and jetton transfers of TON wallets v5r1; TON cold wallet lists and withdrawal approvals; `policy.ton_max_attached` caps the GRAM attached to a jetton transfer. A withdrawal with TOTP of a jetton is signed only for the jettons the signer knows (USDT): it computes their jetton wallets itself
 
 ### [0.0.1]
