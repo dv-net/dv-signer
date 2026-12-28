@@ -142,16 +142,21 @@ func New(conf *config.Config, configFiles []string, log logger.Logger) (a *App, 
 		log.Warnw("no Tron activator contract: activation through the contract is refused", "config", "networks.tron_activator_contract")
 	}
 	a.sign = sign.New(a.keys, a.policy, log, sign.Options{
-		EVMChainIDs:      conf.Networks.EVMChainIDs,
-		EVMMaxFee:        maxFee,
-		BTCLikeMaxFee:    btcFee,
-		TronMaxFeeLimit:  tronFeeCap,
-		TronActivator:    tronActivator,
-		TONMaxAttached:   tonMaxAttached,
-		ProcessingPayout: conf.Policy.External.ProcessingPayout,
+		EVMChainIDs:       conf.Networks.EVMChainIDs,
+		EVMMaxFee:         maxFee,
+		BTCLikeMaxFee:     btcFee,
+		TronMaxFeeLimit:   tronFeeCap,
+		TronActivator:     tronActivator,
+		TONMaxAttached:    tonMaxAttached,
+		ProcessingPayout:  conf.Policy.External.ProcessingPayout,
+		RefundWithoutTOTP: conf.Policy.External.RefundWithoutTOTP,
 	})
 	if conf.Policy.External.ProcessingPayout {
 		log.Warnw("payouts from the processing wallet without TOTP are enabled", "config", "policy.external.processing_payout")
+	}
+
+	if conf.Policy.External.RefundWithoutTOTP {
+		log.Warnw("refunds without TOTP are enabled: a compromised processing could send them to any address", "config", "policy.external.refund_without_totp")
 	}
 
 	a.audit = audit.New(a.db, a.log, nil)

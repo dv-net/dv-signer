@@ -41,6 +41,7 @@ policy:
     cold_list_delay: 0s
     processing_payout: false
     approval_ttl: 24h0m0s
+    refund_without_totp: false
     refund_interval: 1h0m0s
   totp:
     issuer: DVMerchant

@@ -51,7 +51,11 @@ type Options struct {
 	// ProcessingPayout allows transfers from the processing wallet to any address
 	// and Tron activation of any account from it without TOTP.
 	ProcessingPayout bool
-	Now              func() time.Time
+	// RefundWithoutTOTP allows EVM, Tron and TON refunds without TOTP, rate limited: the
+	// signer can not prove who sent the deposit there, so any address and amount pass.
+	// BTC-like refunds are proven by the source transaction and do not need it.
+	RefundWithoutTOTP bool
+	Now               func() time.Time
 }
 
 type Service struct {
@@ -84,6 +88,16 @@ const (
 
 func denyHotToHot() *PolicyError {
 	return deny("owned_destination.hot_to_hot", "a transfer between hot addresses of the key is refused: it would be counted as a deposit")
+}
+
+// denyRefundFromProcessing: deposits come to hot addresses, so a refund never leaves the
+// processing wallet. Otherwise the refund purpose would bypass Options.ProcessingPayout.
+func denyRefundFromProcessing() *PolicyError {
+	return deny("refund.from_processing", "a refund is sent from the hot address of the deposit, not from the processing wallet")
+}
+
+func denyRefundWithoutTOTP() *PolicyError {
+	return deny("refund.totp_required", "refunds without TOTP are disabled (policy.external.refund_without_totp): approve the refund as a withdrawal")
 }
 
 // SignEVM signs an EVM transaction from the key's address at req.sequence.
@@ -194,6 +208,10 @@ func (s *Service) evmDecision(ctx context.Context, seed []byte, path derive.Path
 		}
 	}
 
+	if fromProcessing && req.Ctx.Purpose == signerv1.SignPurpose_SIGN_PURPOSE_REFUND {
+		return "", denyRefundFromProcessing()
+	}
+
 	if fromProcessing && s.opts.ProcessingPayout {
 		return allowPayout, nil
 	}
@@ -206,6 +224,9 @@ func (s *Service) evmDecision(ctx context.Context, seed []byte, path derive.Path
 	}
 
 	if req.Ctx.Purpose == signerv1.SignPurpose_SIGN_PURPOSE_REFUND {
+		if !s.opts.RefundWithoutTOTP {
+			return "", denyRefundWithoutTOTP()
+		}
 		if err := s.policy.UseRefundSlot(ctx, req.Ctx.KeyId, req.Ctx.RequestId, evmRefundBinding(req, dest, tx)); err != nil {
 			return "", err
 		}
@@ -363,6 +384,10 @@ func (s *Service) tronDecision(ctx context.Context, seed []byte, path derive.Pat
 		return "", deny("tron.resource_needs_owned_destination", "%s is allowed only to the owner's own address", tx.Kind)
 	}
 
+	if fromProcessing && req.Ctx.Purpose == signerv1.SignPurpose_SIGN_PURPOSE_REFUND {
+		return "", denyRefundFromProcessing()
+	}
+
 	if fromProcessing && s.opts.ProcessingPayout {
 		return allowPayout, nil
 	}
@@ -375,6 +400,9 @@ func (s *Service) tronDecision(ctx context.Context, seed []byte, path derive.Pat
 	}
 
 	if req.Ctx.Purpose == signerv1.SignPurpose_SIGN_PURPOSE_REFUND {
+		if !s.opts.RefundWithoutTOTP {
+			return "", denyRefundWithoutTOTP()
+		}
 		if err := s.policy.UseRefundSlot(ctx, req.Ctx.KeyId, req.Ctx.RequestId, "tron:"+hex.EncodeToString(tx.TxID[:])); err != nil {
 			return "", err
 		}
@@ -541,6 +569,10 @@ func (s *Service) tonDecision(ctx context.Context, seed []byte, path derive.Path
 		}
 	}
 
+	if fromProcessing && req.Ctx.Purpose == signerv1.SignPurpose_SIGN_PURPOSE_REFUND {
+		return "", denyRefundFromProcessing()
+	}
+
 	if fromProcessing && s.opts.ProcessingPayout {
 		return allowPayout, nil
 	}
@@ -557,6 +589,9 @@ func (s *Service) tonDecision(ctx context.Context, seed []byte, path derive.Path
 	seqno := strconv.FormatUint(uint64(tx.Seqno), 10)
 
 	if req.Ctx.Purpose == signerv1.SignPurpose_SIGN_PURPOSE_REFUND {
+		if !s.opts.RefundWithoutTOTP {
+			return "", denyRefundWithoutTOTP()
+		}
 		binding := strings.Join([]string{"ton", strconv.FormatUint(uint64(req.Sequence), 10), seqno, dest, token, tx.Amount.String()}, ":")
 		if err := s.policy.UseRefundSlot(ctx, req.Ctx.KeyId, req.Ctx.RequestId, binding); err != nil {
 			return "", err
@@ -651,12 +686,16 @@ func (s *Service) SignBitcoinLike(ctx context.Context, req *signerv1.SignBitcoin
 	if err != nil {
 		return nil, err
 	}
-	fromProcessing := bound
+	fromProcessing := bound   // every input
+	spendsProcessing := false // at least one input
 	for _, in := range req.Inputs {
 		if in.GetDerivation().GetSequence() != procSeq {
 			fromProcessing = false
+		} else if bound {
+			spendsProcessing = true
 		}
 	}
+	isRefund := sc.Purpose == signerv1.SignPurpose_SIGN_PURPOSE_REFUND || req.GetRefundSource() != nil
 
 	var resp *signerv1.SignBitcoinLikeResponse
 	err = s.keys.WithSeed(sc.KeyId, func(seed []byte) error {
@@ -726,6 +765,9 @@ func (s *Service) SignBitcoinLike(ctx context.Context, req *signerv1.SignBitcoin
 			return deny("fee.cap_exceeded", "fee %d exceeds the cap %d for %s", res.Fee, limit, req.Chain)
 		}
 
+		if isRefund && spendsProcessing && len(externals) > 0 {
+			return denyRefundFromProcessing()
+		}
 		dec, err := s.btclikeDecision(ctx, req, externals, inScripts, fromProcessing, res.UnsignedTxID)
 		if err != nil {
 			return err

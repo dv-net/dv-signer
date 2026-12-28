@@ -129,7 +129,7 @@ func newEnvWith(t *testing.T, networks []string, bindings ...*signerv1.Processin
 	})
 	e.sign = New(ks, e.policy, logger.ForTests(t), Options{
 		EVMChainIDs: []uint64{1, 56}, EVMMaxFee: map[uint64]*big.Int{1: big.NewInt(1e16)},
-		TronMaxFeeLimit: 100_000_000, TronActivator: tronActivator, ProcessingPayout: true, Now: e.clock,
+		TronMaxFeeLimit: 100_000_000, TronActivator: tronActivator, ProcessingPayout: true, RefundWithoutTOTP: true, Now: e.clock,
 		TONMaxAttached: big.NewInt(100_000_000),
 		BTCLikeMaxFee:  map[signerv1.Chain]uint64{signerv1.Chain_CHAIN_BITCOIN: 50_000},
 	})
