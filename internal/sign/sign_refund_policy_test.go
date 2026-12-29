@@ -100,12 +100,11 @@ func TestRefundWithoutTOTPDisabled(t *testing.T) {
 	}
 }
 
-// A BTC-like refund is proven by the source transaction: it does not need
-// RefundWithoutTOTP, but it never spends the processing wallet either.
+// A BTC-like refund is proven by the source transaction, but it needs
+// RefundWithoutTOTP too and never spends the processing wallet.
 func TestBTCRefundPolicy(t *testing.T) {
 	const sender = "bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4"
 	e := newEnv(t)
-	e.sign.opts.RefundWithoutTOTP = false
 	script := func(addr string) []byte {
 		s, _, err := derive.ParseAddress(derive.ChainBitcoin, e.keys.Network(), addr)
 		if err != nil {
@@ -138,6 +137,10 @@ func TestBTCRefundPolicy(t *testing.T) {
 	}
 
 	e.mustSignBTC(refund(5))
+	e.sign.opts.RefundWithoutTOTP = false
+	if _, err := e.sign.SignBitcoinLike(context.Background(), refund(5)); rule(err) != "refund.totp_required" {
+		t.Errorf("disabled: %v", err)
+	}
 	hidden := refund(0)
 	hidden.Ctx.Purpose = signerv1.SignPurpose_SIGN_PURPOSE_PAYOUT // the source alone makes it a refund
 	for name, r := range map[string]*signerv1.SignBitcoinLikeRequest{
