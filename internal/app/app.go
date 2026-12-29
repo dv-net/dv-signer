@@ -156,7 +156,7 @@ func New(conf *config.Config, configFiles []string, log logger.Logger) (a *App, 
 	}
 
 	if conf.Policy.External.RefundWithoutTOTP {
-		log.Warnw("refunds without TOTP are enabled: a compromised processing could send them to any address", "config", "policy.external.refund_without_totp")
+		log.Warnw("refunds without TOTP are enabled: a compromised processing could send EVM, Tron and TON ones to any address", "config", "policy.external.refund_without_totp")
 	}
 
 	a.audit = audit.New(a.db, a.log, nil)

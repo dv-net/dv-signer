@@ -51,9 +51,9 @@ type Options struct {
 	// ProcessingPayout allows transfers from the processing wallet to any address
 	// and Tron activation of any account from it without TOTP.
 	ProcessingPayout bool
-	// RefundWithoutTOTP allows EVM, Tron and TON refunds without TOTP, rate limited: the
-	// signer can not prove who sent the deposit there, so any address and amount pass.
-	// BTC-like refunds are proven by the source transaction and do not need it.
+	// RefundWithoutTOTP allows refunds without TOTP. BTC-like ones are proven by the source
+	// transaction. EVM, Tron and TON ones are rate limited: the signer can not prove who
+	// sent the deposit there, so any address and amount pass.
 	RefundWithoutTOTP bool
 	Now               func() time.Time
 }
@@ -804,6 +804,9 @@ func (s *Service) btclikeDecision(ctx context.Context, req *signerv1.SignBitcoin
 	}
 
 	if src := req.GetRefundSource(); src != nil {
+		if !s.opts.RefundWithoutTOTP {
+			return "", denyRefundWithoutTOTP()
+		}
 		if err := checkRefundSource(src, req.Inputs, inScripts, externals); err != nil {
 			return "", err
 		}
